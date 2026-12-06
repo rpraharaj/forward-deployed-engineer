@@ -172,7 +172,16 @@ See [detailed troubleshooting](USAGE.md#troubleshooting) for checks and recovery
 
 The most useful contribution is a concrete case where a procedure gave the wrong answer. Try an unfamiliar stack, review an artifact against a system you know, or test another agent's installation and workflow behavior. Report the inputs, version, actual outcome, and limits.
 
-Use the [cold-start report template](.github/ISSUE_TEMPLATE/cold-start-report.md) and read the [contribution and validation guide](CONTRIBUTING.md). Keep skills focused, references discoverable, and every quality claim tied to recorded evidence.
+**A useful first contribution: test `repo-recon` on a public codebase you know.**
+Compare the entry points or module boundaries it reports with a source you can
+verify, such as build configuration. A brief report is useful even if you
+don't have a fix. Note the repository revision, agent and version, and one
+expected versus observed result. Use a public or synthetic example; don't share
+customer files, secrets, or private logs.
+
+Start with the [cold-start report template](.github/ISSUE_TEMPLATE/cold-start-report.md)
+and the [contribution and validation guide](CONTRIBUTING.md). Keep skills focused,
+references discoverable, and every quality claim tied to recorded evidence.
 
 ## Prior art and license
 
