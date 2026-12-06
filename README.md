@@ -179,6 +179,8 @@ don't have a fix. Note the repository revision, agent and version, and one
 expected versus observed result. Use a public or synthetic example; don't share
 customer files, secrets, or private logs.
 
+Try the [public CMake validation task](https://github.com/rpraharaj/forward-deployed-engineer/issues/1) for a concrete example.
+
 Start with the [cold-start report template](.github/ISSUE_TEMPLATE/cold-start-report.md)
 and the [contribution and validation guide](CONTRIBUTING.md). Keep skills focused,
 references discoverable, and every quality claim tied to recorded evidence.
