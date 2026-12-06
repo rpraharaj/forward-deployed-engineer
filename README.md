@@ -89,6 +89,12 @@ For an external workspace, manual invocation, session handoff, and the complete 
 
 <a id="whats-in-the-box"></a>
 
+### Real Codex output: map a small Python repository
+
+See the [Parcel Desk system map](eval/portability-trials/codex-2026-10-27/existing-working-guide/.fde/02-system-map.md) for the actual output of a native Codex CLI trial using `context-strategy` and `repo-recon` on a small synthetic Python/SQLite project. It traces the CLI entry point to the SQLite query, cites the source, and separates what the run checked from what it didn't.
+
+The run exercised CLI help and passed one unit test. It did not verify installation as a package, output against a populated database, or CI. This is a worked example, not a benchmark or a comparison against a run without the skills. See the [validation notes](VALIDATION.md#run-17--agent-neutral-procedures-and-native-codex-trials) for the setup and scope.
+
 ## FDE skill packs
 
 Install core for the general delivery lifecycle and add the packs relevant to the engagement. The pack folders are the canonical source; integrations use the same instructions.
