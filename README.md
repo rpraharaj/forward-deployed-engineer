@@ -1,5 +1,10 @@
 # Forward Deployed Engineer Skills & Playbooks
 
+**Start with one outcome:** install [FDE Core](#quick-start), run `repo-recon` in an unfamiliar repository, and compare your working guide with a [real Codex example](#real-codex-output-map-a-small-python-repository).
+
+**Contribute a trial:** [try the pinned {fmt} CMake fixture](https://github.com/rpraharaj/forward-deployed-engineer/issues/1). Report the targets your agent found and one source-backed comparison against the expected result.
+
+
 **50 agent skills across seven packs for forward deployed engineers delivering in unfamiliar organizations and systems.**
 
 FDE Skills is an open-source toolkit for customer discovery, codebase onboarding, enterprise integration, production delivery, AI evaluation, adoption, and handover. Each skill defines a repeatable procedure and a durable artifact, with evidence and explicit limits.
