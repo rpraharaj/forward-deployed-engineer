@@ -62,7 +62,7 @@ Not "unit tests" — the **named test**, the **named check**, the **named measur
 
 The test for whether evidence is real: **could someone else re-run it and get the same answer?** "It was tested" fails that. "`RefundServiceTest#eurRefundStoresCurrency`" passes it.
 
-Manual checks are legitimate — some things can't be automated economically. But they decay: a manual check performed once against a build three weeks ago proves very little about what's shipping today. Record the date and the revision.
+Manual checks are legitimate — some things can't be automated economically. But they decay: a manual check performed once against a build three weeks ago proves very little about what's shipping today. Record the date, build identity, revision, environment, relevant configuration and flags per run. Flag superseded or mismatched results for release review.
 
 ### 3. Confirm the evidence actually verifies the claim
 
@@ -70,7 +70,7 @@ A named test is not automatically proof. Two failure modes worth checking direct
 
 **The test doesn't assert what you think.** A test named `shouldRejectInvalidCurrency` that asserts only "no exception thrown" verifies almost nothing. Read the assertions, not the name.
 
-**The test can't fail.** Over-mocked tests frequently assert on the mock rather than the code. If you're unsure, mutate the production code and confirm the test goes red — the same discipline as `characterization-tests` step 5.
+**The test can't fail.** Over-mocked tests frequently assert on the mock rather than the code. If authorized, use a disposable local copy to mutate the code under test, confirm the test goes red, discard the mutation and verify the unchanged baseline — the same discipline as `characterization-tests` step 5.
 
 Where you haven't confirmed this, tag the row `[inferred]` rather than `[confirmed]`.
 
@@ -126,11 +126,11 @@ Write to `<workspace>/07-verification.md`:
 
 ## Criteria → evidence
 
-| ID | Criterion | Evidence | Type | Runs in CI? | Confirmed | Date |
+| ID | Criterion | Evidence | Type | Runs in CI? | Confirmed | Date, build and environment |
 |---|---|---|---|---|---|---|
 | AC-1 | EUR refund stores currency | `RefundServiceTest#eurRefundStoresCurrency` | automated | yes | ✅ | CI @ `a3f9c1` |
 | AC-2 | Unsupported currency rejected | `RefundServiceTest#unsupportedCurrencyRejected` | automated | yes | ✅ | CI @ `a3f9c1` |
-| AC-3 | Pre-migration orders still refundable | manual, staging, T. Nakamura | manual | n/a | ✅ | 03-19 |
+| AC-3 | Pre-migration orders still refundable | manual, staging, T. Nakamura | manual | n/a | ✅ | 03-19, `a3f9c1` staging |
 | AC-4 | Refund appears in daily report | **none** | — | — | ❌ | — |
 
 ## Regression surface

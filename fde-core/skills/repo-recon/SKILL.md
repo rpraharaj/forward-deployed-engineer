@@ -40,9 +40,11 @@ Ordered cheapest to most expensive. Each step should sharpen where the next one 
 
 ### 1. Shape
 
+If this is an unversioned project, inventory the approved files directly. Exclude installed skills and notes. Skip history commands and record the lack of a revision. Never substitute a parent checkout for the agreed project.
+
 ```bash
-git ls-files | wc -l
-git ls-files | sed 's/.*\.//' | tr '[:upper:]' '[:lower:]' | sort | uniq -c | sort -rn | head -20
+git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | wc -l
+git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | sed 's/.*\.//' | tr '[:upper:]' '[:lower:]' | sort | uniq -c | sort -rn | head -20
 ls -a
 find . -maxdepth 2 -type d -not -path "*/.git*" -not -path "*/node_modules*" | sort
 git log -1 --format="%ad %an" --date=short
@@ -126,8 +128,8 @@ High-churn files are where the business is changing. The inverse — untouched f
 
 ```bash
 # Filename convention — portable
-git ls-files | grep -cE '(^|/)(test|spec)s?/'
-git ls-files | grep -cE '_test\.|_spec\.|/test_|^test/'
+git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | grep -cE '(^|/)(test|spec)s?/'
+git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | grep -cE '_test\.|_spec\.|/test_|^test/'
 
 # Directory listing — watch fixture dirs dominating the count
 find . -path "*test*" -name "*.*" -not -path "*/node_modules/*" -not -path "./.git/*" \

@@ -8,49 +8,34 @@ Detect from artifacts in the repository, in this order: **build manifest → loc
 
 ## One-shot survey
 
-Run this first. It costs nothing and usually settles the question.
+Run one recursive survey from the repository root. Use the same results for top-level detection and nested counts. Prune dependency and build directories before descending. Adjust the exclusions if a project uses one of these names for authored code.
 
 ```bash
-ls -a && find . -maxdepth 2 \( -name "pom.xml" -o -name "build.gradle*" -o -name "package.json" \
-  -o -name "*.csproj" -o -name "*.sln" -o -name "go.mod" -o -name "Cargo.toml" \
-  -o -name "pyproject.toml" -o -name "requirements*.txt" -o -name "Gemfile" \
-  -o -name "composer.json" -o -name "mix.exs" -o -name "build.sbt" -o -name "pubspec.yaml" \
-  -o -name "Makefile" -o -name "CMakeLists.txt" -o -name "BUILD.bazel" -o -name "WORKSPACE" \
-  -o -name "Dockerfile" -o -name "docker-compose*.y*ml" -o -name "*.gemspec" \) \
-  -not -path "*/node_modules/*" -not -path "*/vendor/*" 2>/dev/null
+find . \( -type d \( -name .git -o -name node_modules -o -name vendor -o -name target \
+  -o -name .venv -o -name __pycache__ -o -name .agents -o -name .fde \) -prune \) -o \
+  \( -type f \( -name pom.xml -o -name 'build.gradle*' -o -name package.json \
+  -o -name '*.csproj' -o -name '*.sln' -o -name Directory.Build.props \
+  -o -name go.mod -o -name go.work -o -name Cargo.toml -o -name pyproject.toml \
+  -o -name 'requirements*.txt' -o -name setup.py -o -name setup.cfg -o -name Gemfile \
+  -o -name composer.json -o -name mix.exs -o -name build.sbt -o -name pubspec.yaml \
+  -o -name Makefile -o -name CMakeLists.txt -o -name BUILD.bazel -o -name WORKSPACE \
+  -o -name MODULE.bazel -o -name Dockerfile -o -name 'docker-compose*.y*ml' \
+  -o -name '*.gemspec' \) -print \)
 ```
+
+Group returned paths by filename and module root. Count nested manifests before concluding. One root manifest and 124 below it changes how you build and scope the work. On large trees capture or summarize the stream once. Treat unreadable directories and interrupted scans as coverage gaps.
 
 Then check the language mix, which catches things the manifests miss. **Fold case** — z/OS and some Windows trees ship `.cbl` and `.CBL` as two extensions:
 
 ```bash
-git ls-files | sed 's/.*\.//' | tr '[:upper:]' '[:lower:]' | sort | uniq -c | sort -rn | head -25
+git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | sed 's/.*\.//' | tr '[:upper:]' '[:lower:]' | sort | uniq -c | sort -rn | head -25
 ```
 
 Use `git ls-files` rather than `find` — it respects `.gitignore` for free, so build output and vendored dependencies don't drown the signal.
 
 **The language mix outranks the manifest.** A repository whose root manifest says one thing while 90% of its files are another language has usually been migrated, and the manifest is a leftover. Trust the file count and go looking for why they disagree — that discrepancy is often the single most important thing to know about the codebase.
 
-**An empty one-shot survey is not a failed detection.** Mainframe inventories, low-code exports, and some generated-spec trees have no `pom.xml` / `mix.exs` / `package.json`. The language mix *is* the stack. Record "no package manager, no CI" as a finding, then treat the dominant extensions as the declaration surface — see `repo-recon/references/entry-points-by-stack.md` ("When there is no language section" and "are the entry points even in the code?").
-
-### Count sub-manifests before concluding
-
-The depth-2 survey deliberately finds only top-level manifests, which **undercounts a workspace or monorepo by orders of magnitude**. Always follow up:
-
-```bash
-# Same names as the one-shot survey. Omitting a detected stack here
-# makes a polyglot repo look like only the stacks in this list.
-for m in Cargo.toml pom.xml package.json go.mod pyproject.toml build.gradle \
-         build.gradle.kts mix.exs Gemfile composer.json pubspec.yaml \
-         CMakeLists.txt Makefile; do
-  n=$(find . -name "$m" -not -path "./.git/*" -not -path "*/node_modules/*" -not -path "./target/*" 2>/dev/null | wc -l)
-  [ "$n" -gt 0 ] && echo "$m: $n"
-done
-# .csproj / .sln are globs
-n=$(find . -name "*.csproj" -o -name "*.sln" | grep -vc node_modules)
-[ "$n" -gt 0 ] && echo "*.csproj/*.sln: $n"
-```
-
-One root manifest and 124 below it is a workspace, not a project. That single fact changes how you build it, how you scope a change, and what "the repo" even means in every artifact you write.
+**An empty one-shot survey is not a failed detection.** Mainframe inventories, low-code exports, and some generated-spec trees have no `pom.xml` / `mix.exs` / `package.json`. Check lockfiles and CI separately. Report what was searched, then treat the dominant extensions as the declaration surface — see `repo-recon/references/entry-points-by-stack.md` ("When there is no language section" and "are the entry points even in the code?").
 
 ## Build manifests
 
@@ -111,10 +96,10 @@ Mature repositories accumulate twenty or more workflows, most of which are bots 
 
 ```bash
 # Workflows that gate a pull request are the ones that matter
-grep -l "pull_request" .github/workflows/*.y*ml 2>/dev/null
+git grep -l pull_request -- '.github/workflows/*.y*ml'
 
 # Rank by whether they actually build or test anything
-for f in .github/workflows/*.y*ml; do
+git ls-files -- '.github/workflows/*.y*ml' | while IFS= read -r f; do
   n=$(grep -cE "cargo |mvn |gradle|npm |pnpm |yarn |dotnet |pytest|tox |python |go test|mix |elixir|make " "$f" 2>/dev/null)
   [ "$n" -gt 0 ] && echo "$n $f"
 done | sort -rn | head -5

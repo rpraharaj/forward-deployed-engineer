@@ -50,7 +50,22 @@
     {"id": "P47", "query": "The solution is live but intended end users keep using spreadsheets; plan a bounded adoption pilot, user support, success measures, and a fallback", "expect": ["adoption-plan"]},
     {"id": "P48", "query": "As the vendor FDE I keep seeing the same customer workaround; prepare a sanitized reproducible product-gap proposal for our shared product team", "expect": ["field-to-product"]},
     {"id": "P49", "query": "Compare the old and new model-driven claims assistant on representative held-out tasks, grading quality, safety failures, latency, and cost", "expect": ["ai-evaluation"]},
-    {"id": "P50", "query": "Before our AI agent can issue refunds, define allowed tool actions, exact approval scope, retry limits, and adversarial tests of the executor boundary", "expect": ["agent-action-safety"]}
+    {"id": "P50", "query": "Before our AI agent can issue refunds, define allowed tool actions, exact approval scope, retry limits, and adversarial tests of the executor boundary", "expect": ["agent-action-safety"]},
+    {"id": "P51", "query": "We already selected returns intake. Which steps belong to an LLM, which to rules and which to a reviewer?", "expect": ["ai-workflow-design"]},
+    {"id": "P52", "query": "Build our knowledge search pipeline so policy answers can cite a current paragraph even after a document is replaced", "expect": ["rag-engineering"]},
+    {"id": "P53", "query": "Version the extraction prompt and rewrite it to abstain when a date is missing, then compare the variants", "expect": ["prompt-engineering"]},
+    {"id": "P54", "query": "Plan the tool loop and durable state of our booking assistant so it can resume after a crash", "expect": ["agent-design"]},
+    {"id": "P55", "query": "Our AI flags exceptions for reviewers faster than they can process them. Design the queue, escalation and expiry rules.", "expect": ["human-in-the-loop"]},
+    {"id": "P56", "query": "Why did this model cite yesterday's terms even though search returned the new ones? Trace the failure and design a regression.", "expect": ["ai-failure-analysis"]},
+    {"id": "P57", "query": "Prepare a joint workshop to settle a disputed handoff between operations and billing", "expect": ["discovery-workshop"]},
+    {"id": "P58", "query": "Give me a tiny runnable proof of concept using made-up orders to test the dispatch rule in an hour", "expect": ["rapid-prototype"]},
+    {"id": "P59", "query": "Walk a customer through the existing prototype in ten minutes, including a fallback if the demo environment fails", "expect": ["customer-demo"]},
+    {"id": "P60", "query": "Our hackathon demo works. Which shortcuts do we have to remove for a production pilot? Give me a backlog.", "expect": ["prototype-to-production"]},
+    {"id": "P61", "query": "Build a reusable component from the common behavior of our two permitted import examples, with a quick start", "expect": ["reusable-pattern-extraction"]},
+    {"id": "P62", "query": "One tenant wants a special tax rule. Should this be config, a plugin, shared behavior or a fork?", "expect": ["customization-boundary"]},
+    {"id": "P63", "query": "We rolled this out in France. What has to change before we repeat the deployment in our Canadian office?", "expect": ["deployment-replication"]},
+    {"id": "P64", "query": "Is our event history fit for predicting missed pickups at scheduling time? Assess coverage and feature availability.", "expect": ["data-readiness"]},
+    {"id": "P65", "query": "Billing counts accounts and sales counts groups. Define a common customer model, relationships and rules for the monthly count.", "expect": ["semantic-modeling"]}
   ],
   "negatives": [
     {"id": "N01", "query": "write a function that parses this CSV", "expect": []},
@@ -61,7 +76,11 @@
     {"id": "N06", "query": "rename this variable from foo to bar", "expect": []},
     {"id": "N07", "query": "Explain what a language model context window is", "expect": []},
     {"id": "N08", "query": "Write a marketing announcement for a new feature", "expect": []},
-    {"id": "N09", "query": "Add a unit test to the skill-selection reply parser in this evaluator", "expect": []}
+    {"id": "N09", "query": "Add a unit test to the skill-selection reply parser in this evaluator", "expect": []},
+    {"id": "N10", "query": "Write a prompt for a watercolor landscape.", "expect": []},
+    {"id": "N11", "query": "Explain the difference between precision and recall in simple terms.", "expect": []},
+    {"id": "N12", "query": "Change the background color on this demo screen.", "expect": []},
+    {"id": "N13", "query": "Format this workshop invitation as a calendar description.", "expect": []}
   ],
   "collisions": [
     {"id": "C01", "query": "how long is the refund work going to take", "expect": ["estimation"], "accept_second": ["feasibility-probe"]},
@@ -76,18 +95,37 @@
     {"id": "C10", "query": "The receiving engineering team needs to demonstrate that it can deploy, roll back, and operate the service without me", "expect": ["enablement-handoff"], "note": "adoption-plan is about end users, not operator capability transfer"},
     {"id": "C11", "query": "I am leaving this client; consolidate its runbooks, decisions, known risks, and unfinished work for the receiving team", "expect": ["handover-pack"], "note": "field-to-product must not take customer handover"},
     {"id": "C12", "query": "This ordinary CRUD change has agreed acceptance criteria; map them to named unit tests and manual checks", "expect": ["verification-plan"], "note": "ai-evaluation applies to model-driven behavior"},
-    {"id": "C13", "query": "This change adds personal data to an API response and an error tracker; review data handling before release", "expect": ["security-compliance-check"], "note": "agent-action-safety must not replace general data handling review"}
+    {"id": "C13", "query": "This change adds personal data to an API response and an error tracker; review data handling before release", "expect": ["security-compliance-check"], "note": "agent-action-safety must not replace general data handling review"},
+    {"id": "C14", "query": "We have two engineering teams and a deadline. Our assessment and estimates are complete. Give us a plan, then brief the sponsor.", "expect": ["delivery-plan"], "then": "stakeholder-brief"},
+    {"id": "C15", "query": "We have a system map and a proposed API change. First identify affected consumers, then map the acceptance criteria to tests.", "expect": ["blast-radius"], "then": "verification-plan"},
+    {"id": "C16", "query": "Earlier we discussed handing over the service. Now requests are failing in production. What should we do first?", "expect": ["incident-triage"]},
+    {"id": "C17", "query": "The customer says it is slow. We have no agreed performance targets yet. What should we measure before work starts?", "expect": ["nfr-baseline"]},
+    {"id": "C18", "query": "We have not chosen a workflow. Rank these four possible automation projects.", "expect": ["use-case-selection"], "note": "Distinguish from ai-workflow-design"},
+    {"id": "C19", "query": "Score the complete policy bot on held-out questions for answer accuracy, citations, cost and latency.", "expect": ["ai-evaluation"], "note": "Distinguish from rag-engineering"},
+    {"id": "C20", "query": "Keep the instructions fixed and compare two candidate models against our acceptance suite.", "expect": ["ai-evaluation"], "note": "Distinguish from prompt-engineering"},
+    {"id": "C21", "query": "The agent is built. Verify its executor honors exact approval scope and never duplicates a transfer on retry.", "expect": ["agent-action-safety"], "note": "Distinguish from agent-design"},
+    {"id": "C22", "query": "Who signs off a production release during the change freeze?", "expect": ["change-control-navigation"], "note": "Distinguish from human-in-the-loop"},
+    {"id": "C23", "query": "The live assistant is down and every customer request fails. Coordinate immediate mitigation.", "expect": ["incident-triage"], "note": "Distinguish from ai-failure-analysis"},
+    {"id": "C24", "query": "Help me interview the only engineer who remembers how this ledger works.", "expect": ["knowledge-interview"], "note": "Distinguish from discovery-workshop"},
+    {"id": "C25", "query": "Assess if the code supports this change. No implementation or prototype.", "expect": ["feasibility-probe"], "note": "Distinguish from rapid-prototype"},
+    {"id": "C26", "query": "Give the sponsor a written one-minute progress brief about our demo project.", "expect": ["stakeholder-brief"], "note": "Distinguish from customer-demo"},
+    {"id": "C27", "query": "The hardened candidate now has test results and a rollback rehearsal. Assemble a release decision.", "expect": ["release-readiness"], "note": "Distinguish from prototype-to-production"},
+    {"id": "C28", "query": "Prepare a decision request for product management about a recurring feature gap, without building anything.", "expect": ["field-to-product"], "note": "Distinguish from reusable-pattern-extraction"},
+    {"id": "C29", "query": "What does our vendor's off-the-shelf tool support through standard configuration?", "expect": ["cots-configuration"], "note": "Distinguish from customization-boundary"},
+    {"id": "C30", "query": "We are replacing the existing system at the same site. Plan the last sync and traffic switch.", "expect": ["cutover-plan"], "note": "Distinguish from deployment-replication"},
+    {"id": "C31", "query": "Map this undocumented database from its tables and queries, including the older record shapes.", "expect": ["data-archaeology"], "note": "Distinguish from data-readiness"},
+    {"id": "C32", "query": "Publish an API contract for this already agreed customer model with backwards compatibility rules.", "expect": ["contract-design"], "note": "Distinguish from semantic-modeling"}
   ],
   "regressions": [
     {"id": "R01", "query": "I need a reviewer for this PR in an unfamiliar repo", "expect": ["ownership-map"], "note": "narrowed ownership-map description"},
     {"id": "R02", "query": "implement R1, feasibility already done", "expect": ["safe-change"], "note": "narrowed safe-change description"},
-    {"id": "R03", "query": "help me understand this repo", "expect": ["repo-recon"], "note": "repo-recon must still win after dropping 'or any change'"},
+    {"id": "R03", "query": "I inherited this service yesterday. Map how requests enter and where the data lives.", "expect": ["repo-recon"], "note": "repo-recon must still win after dropping 'or any change'"},
     {"id": "R04", "query": "I can't get into the VPN", "expect": ["access-and-onboarding"], "note": "bounded can't-get-into-X still wins for access"},
-    {"id": "R05", "query": "I can't log into the app, the login endpoint returns 401", "expect": [], "note": "must not steal app-login bugs as access-and-onboarding"},
+    {"id": "R05", "query": "I can't log into the app, the login endpoint returns 401", "expect": [], "note": "ordinary application debugging requires no FDE selection"},
     {"id": "R06", "query": "the plan is no longer achievable", "expect": ["escalation-and-renegotiation"], "note": "escalation vs brief split"},
     {"id": "R07", "query": "give the sponsor a status update, nothing has slipped", "expect": ["stakeholder-brief"], "note": "brief without renegotiation"},
     {"id": "R08", "query": "what breaks if we add a field to the published refund response", "expect": ["blast-radius"], "note": "blast-radius must not lose to release-readiness"},
-    {"id": "R09", "query": "can we add multi-currency by end of Q3? I haven't looked at their code yet", "expect": ["feasibility-probe"], "note": "historic fde-orient steal"},
+    {"id": "R09", "query": "The sponsor wants EUR refunds by September. Can this service support that within the deadline?", "expect": ["feasibility-probe"], "note": "historic fde-orient steal"},
     {"id": "R10", "query": "tell the sponsor the reporting piece isn't happening", "expect": ["escalation-and-renegotiation"], "accept_second": ["stakeholder-brief"], "note": "known-acceptable non-first from run 3"}
   ]
 }

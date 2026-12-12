@@ -29,7 +29,13 @@ class CatalogTests(unittest.TestCase):
         for row in self.rows:
             with self.subTest(case=row["id"]):
                 targets = set(row["expect"]) | set(row.get("accept_second", []))
+                if "then" in row:
+                    targets.add(row["then"])
                 self.assertLessEqual(targets, self.names)
+
+    def test_only_distinct_prompts_are_counted(self):
+        prompts = [" ".join(row["query"].lower().split()) for row in self.rows]
+        self.assertEqual(len(prompts), len(set(prompts)))
 
     def test_case_ids_are_unique(self):
         ids = [row["id"] for row in self.rows]
@@ -46,6 +52,18 @@ class CatalogTests(unittest.TestCase):
                 self.assertTrue(scenario["request"].strip())
                 self.assertTrue(scenario["context"])
                 self.assertTrue(scenario["review_checks"])
+
+    def test_engagement_handoffs_use_available_skills(self):
+        folder = Path(__file__).parent
+        scenarios = json.loads((folder / "engagement-scenarios.json").read_text())["scenarios"]
+        self.assertCountEqual([case["id"] for case in scenarios], ["E01", "E02", "E03"])
+        for case in scenarios:
+            with self.subTest(scenario=case["id"]):
+                self.assertLessEqual(set(case["skills"]), self.names)
+                self.assertGreaterEqual(len(case["skills"]), 2)
+                self.assertTrue(case["evidence"])
+                self.assertTrue(case["review_checks"])
+                self.assertTrue((folder / "engagement-trials/run-18" / (case["id"] + ".md")).is_file())
 
     def test_cases_have_nonempty_queries_and_explicit_expectations(self):
         for row in self.rows:

@@ -50,7 +50,7 @@ Record what passes and what already fails. Pre-existing failures are common in e
 
 If the baseline isn't green, decide explicitly: fix it first, or note it and proceed. Don't leave it ambiguous — and never let a pre-existing failure quietly become attributed to your change.
 
-Branch off before you start:
+Preserve existing staged, unstaged and untracked work. Use the current task branch when appropriate. Create branches, commits or PRs only within the agreed scope. For a new branch:
 
 ```bash
 git switch -c <ticket>-<short-slug>
@@ -98,7 +98,7 @@ Concretely:
 
 ### 5. Separate refactoring from behavior
 
-If a change needs restructuring first, make it **two commits**, or better, two pull requests:
+If a change needs restructuring first, separate the diffs. When authorized, split them into two commits or pull requests:
 
 ```
 commit 1: refactor: extract currency resolution from RefundService   [no behavior change]

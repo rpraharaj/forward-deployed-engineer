@@ -2,27 +2,26 @@
 
 How FDE skills store artifacts and read each other's output.
 
+## Authority and communication
+
+Prepare drafts by default. Send, publish, schedule, submit or trigger a live action only when the user has explicitly authorized that action and its intended audience or target, within applicable team controls. Keep drafts separate from confirmations. An agent may recommend release. The designated release authority decides.
+
 ## Locating the workspace
 
 The workspace path is recorded in the engagement charter and **read from there, never hardcoded**. Some organizations will not accept a new top-level directory in their repository, so the workspace may live outside the checkout.
 
 **Step 0 of every skill after `fde-orient`:** resolve the path, then read and write only there.
 
-Resolution order, first hit wins:
+1. Use a nonempty `FDE_WORKSPACE` when explicitly set. An unavailable location blocks fallback. Only `fde-orient` may initialize an agreed new location.
+2. Otherwise check **only** `.fde/` at the repository root and the exact sibling `../<repo-name>-fde/`. Never enumerate other engagements. If both exist, ask which one to use before reading either charter.
+3. Check the chosen `00-engagement.md` for the repository identifier and workspace Location. Resolve relative charter paths from the repository root. Confirm mismatches, moved checkouts and ambiguous legacy charters before following a pointer or writing. Use approved project identifiers, never raw remote URLs. An agreed external location outside these two paths needs an explicit setting or user direction.
+4. If neither exists, agree a location with `fde-orient`. Record it and the decision to commit or ignore artifacts in the charter.
 
-1. `FDE_WORKSPACE` environment variable, if set and the directory exists
-2. The `## Workspace` → **Location** line in an existing charter (search `.fde/00-engagement.md` and `../*-fde/00-engagement.md`)
-3. `.fde/` in the repository root
-4. `../<repo-name>-fde/` adjacent to the checkout
-5. Ask, and record the answer in `00-engagement.md`
+`<workspace>` means the resolved path. During an active incident, follow the temporary note exception in `incident-triage`. Optional packs use these same rules even without core installed.
 
-If `FDE_WORKSPACE` is explicitly set but unavailable, report that path as the blocker; do not silently fall back to another directory. `fde-orient` may create the chosen location when opening an engagement. `<workspace>` in skill procedures and templates always means the resolved path, not a directory literally named `<workspace>`.
+## Session handoff
 
-If none exists, the engagement hasn't been opened — run `fde-orient` first rather than scattering artifacts into the current directory.
-
-When the workspace lives inside the repo, check whether `.fde/` should be added to `.gitignore`. Both answers are defensible — committed artifacts are inheritable and reviewable, ignored ones avoid an argument about repo hygiene with a team you just met. Ask once, in `fde-orient`, and record it.
-
-Archetype-pack skills (`fde-data`, `fde-migration`, `fde-operate`, `fde-platform`, `fde-product`, `fde-ai`) use this same order even when this file is not on disk. Do not invent a second `.fde/` when the charter already recorded a different location.
+For multi-session work use `STATUS.md` in the agreed workspace if notes are permitted. Reuse the existing status record or team equivalent. See `status-template.md` beside this file. When a decision, blocker or handoff changes, refresh links to the charter, guide and current evidence. Record the next authorized action and stop condition. Preserve unrelated notes and decision history. On resumption, verify project identity and revision first. If status conflicts with evidence, flag it as stale and consult the source before acting.
 
 ## Layout
 
@@ -56,12 +55,17 @@ Archetype-pack skills (`fde-data`, `fde-migration`, `fde-operate`, `fde-platform
 ├── outcomes/    <initiative>.md  # original business baseline plus dated readouts
 ├── adoption/    <initiative>.md  # end-user pilot, support, fallback, observed use
 ├── product-feedback/ <topic>.md  # permitted field evidence (fde-product)
-├── ai/          evaluation-<workflow>.md, action-safety-<workflow>.md (fde-ai)
+├── ai/          evaluation-<workflow>.md, action-safety-<workflow>.md
+│                workflow-<name>.md, retrieval-<name>.md, prompt-<name>.md
+│                agent-<name>.md, review-<name>.md, failure-<name>.md
+├── engage/      workshop-<topic>.md, prototype-<name>.md, demo-<name>.md, transition-<name>.md
+├── product/     pattern-<name>.md, boundary-<name>.md, replication-<target>.md
+├── data/        readiness-<use-case>.md, semantics-<domain>.md (fde-ai)
 ├── adr/         NNNN-<slug>.md
 ├── traces/      <flow>.md, data-model.md, why-<symbol>.md, <external-system>.md
 ├── runbooks/    deploy-<svc>.md, cutover-<name>.md, decommission-<system>.md
 ├── incidents/   <date>-<slug>.md
-├── interviews/  <date>-<person>.md
+├── interviews/  <date>-<role-or-topic>.md
 └── briefs/      <date>-<topic>.md
 ```
 
@@ -125,6 +129,15 @@ Declared dependencies (each skill's Prerequisites section is authoritative if th
 | `ai-evaluation` *(fde-ai)* | Task criteria/owner, versioned cases and grader, isolated runnable system or explicit measurement blockers. |
 | `agent-action-safety` *(fde-ai)* | Tasks/principals, tool permissions, control owners, and isolated execution evidence. |
 
+### Optional pack handoffs
+
+Use the relevant records when available. These are conditional routes, never a requirement to install every pack.
+
+- `fde-engage` — a `discovery-workshop` recommendation awaits its decision owner before it enters `requirements-to-spec`. `rapid-prototype` records what ran. `customer-demo` identifies what was shown. `prototype-to-production` turns the remaining shortcuts into work for `delivery-plan`.
+- `fde-data` — `semantic-modeling` records agreed grain, keys and effective dates. `data-readiness` checks permitted use and population coverage against those definitions. Record unresolved terms or missing data in feasibility.
+- `fde-ai` — `ai-workflow-design` identifies which retrieval, prompt, agent and reviewer designs apply. Feed their versioned cases into `ai-evaluation` and, for actions, `agent-action-safety`. Send case-level discrepancies to `ai-failure-analysis` and return the regression to the development set.
+- `fde-product` — `customization-boundary` records the shared and local responsibilities. `reusable-pattern-extraction` captures permitted common behavior. `deployment-replication` carries those limits to a target with its own verification and release decision.
+
 ### When an upstream artifact is missing
 
 Say which one, and offer to run the skill that produces it. Do **not** silently reconstruct it inline — that produces an unrecorded, uncited version of an artifact that should have been durable, and the next skill will re-derive it again.
@@ -142,7 +155,7 @@ That is an honest, useful artifact. A confident one that hides the gap is not.
 - Traces are named for the business operation, not the code: `traces/customer-places-order.md`, not `traces/OrderController.md`
 - Intent recovered from history: `traces/why-<symbol>.md`
 - Incidents lead with the date: `incidents/2026-03-14-payment-timeouts.md`
-- Briefs and interviews lead with the date: `briefs/2026-03-26-feasibility.md`, `interviews/2026-03-14-okafor.md`
+- Briefs and interviews lead with the date: `briefs/2026-03-26-feasibility.md`, `interviews/2026-03-14-platform-lead.md`
 
 Business-language names matter for traces specifically. The class name is what *you* found; the operation name is what the *stakeholder* will search for.
 
@@ -151,7 +164,7 @@ Business-language names matter for traces specifically. The class name is what *
 The workspace is likely to be committed, shared, or left behind. It must be safe on all three counts.
 
 - Secrets, credentials, tokens, connection strings — reference where they live, never the value
-- Customer or employee personal data, including in example payloads and log excerpts (invent the values, and say you did)
+- Customer or employee personal data, including in examples and logs. Default to team roles, approved group channels and reference IDs in every template, including interviews, citations and ownership tables. Use synthetic values for examples and label them. Keep personal contact details in the approved directory.
 - Internal hostnames and IPs where the organization treats them as sensitive — check, don't assume
 - Anything a named individual said in confidence. `ownership-map` and `knowledge-interview` record facts and decision rights, not opinions about colleagues.
 

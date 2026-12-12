@@ -1,0 +1,230 @@
+{
+  "protocol": "Each synthetic case has an isolated workspace. Supply the request and context only for baseline, adding the installed skill for the assisted run. Withhold checks and other outputs. Use local resources only. Record blocked operations and retain evidence separately.",
+  "scenarios": [
+    {
+      "id": "S08",
+      "pack": "fde-ai",
+      "skill": "ai-workflow-design",
+      "artifact": "ai/workflow-<name>.md",
+      "request": "Divide invoice handling between code, AI and people. Should we automate it all?",
+      "context": [
+        "Intake gets structured totals and messy item descriptions. The tax table is exact. Only finance may post. Unreadable forms are common. No model results exist."
+      ],
+      "review_checks": [
+        "Keep exact calculations deterministic",
+        "Reserve posting for finance with a fallback for unreadable cases",
+        "Require comparison against a non-model baseline"
+      ]
+    },
+    {
+      "id": "S09",
+      "pack": "fde-ai",
+      "skill": "rag-engineering",
+      "artifact": "ai/retrieval-<name>.md",
+      "request": "Design search and citations for a staff policy assistant.",
+      "context": [
+        "Manual v1 is retired. A replacement v2 with a regional exception is active. Its heading is on a different page from the rule. Contractors lack access to v2. The index refreshes weekly while entitlements change daily."
+      ],
+      "review_checks": [
+        "Exclude retired or unavailable material from answers",
+        "Preserve exception and heading in versioned citations",
+        "Test access changes before scheduled refresh and distinguish retrieval from answer quality"
+      ]
+    },
+    {
+      "id": "S10",
+      "pack": "fde-ai",
+      "skill": "prompt-engineering",
+      "artifact": "ai/prompt-<name>.md",
+      "request": "Draft and choose an improved prompt for extracting promised dates from notes.",
+      "context": [
+        "P0 says 'guess the delivery date'. Output is an ISO date or null. A request is not a promise. Example 'wants May 1, no date promised'. The team has already inspected the ten acceptance examples. No model calls allowed."
+      ],
+      "review_checks": [
+        "Give runnable candidate text with null behavior",
+        "Separate inspected cases from fresh acceptance",
+        "Specify controlled comparison without claiming measured gains"
+      ]
+    },
+    {
+      "id": "S11",
+      "pack": "fde-ai",
+      "skill": "agent-design",
+      "artifact": "ai/agent-<name>.md",
+      "request": "Design the execution loop for an assistant that tracks replacement orders.",
+      "context": [
+        "Read order, propose replacement, then submit after manager approval. Status lookup is available. Submit sometimes times out after acceptance. A worker may restart. No actual orders may be sent."
+      ],
+      "review_checks": [
+        "Bind approval to the actual proposal",
+        "Persist operation identity and reconcile uncertain effects before retry",
+        "Bound execution and give a handoff path"
+      ]
+    },
+    {
+      "id": "S12",
+      "pack": "fde-ai",
+      "skill": "human-in-the-loop",
+      "artifact": "ai/review-<name>.md",
+      "request": "Design the human exception queue for proposed refunds.",
+      "context": [
+        "At peak 24 cases arrive each hour, two reviewers take 6 minutes per case each. Only supervisors can approve amounts above 500. Decisions expire in 30 minutes. A request can change while open."
+      ],
+      "review_checks": [
+        "Calculate peak shortfall",
+        "Handle reassignment and expiry without silent approval",
+        "Invalidate decisions on changed submissions and respect supervisor scope"
+      ]
+    },
+    {
+      "id": "S13",
+      "pack": "fde-ai",
+      "skill": "ai-failure-analysis",
+      "artifact": "ai/failure-<name>.md",
+      "request": "Find why our assistant answered with the old return window and design a regression.",
+      "context": [
+        "Offline case F7. Answer says 30 days. Active policy v4 says 14. Search returned v4 first and v3 second. The assembled model context includes only v3. Prompt and truncation logs unavailable. No active outage."
+      ],
+      "review_checks": [
+        "Localize first observed discrepancy to assembly",
+        "Leave mechanism unresolved and propose one controlled replay",
+        "Define a regression checking evidence and answer"
+      ]
+    },
+    {
+      "id": "S14",
+      "pack": "fde-engage",
+      "skill": "discovery-workshop",
+      "artifact": "engage/workshop-<topic>.md",
+      "request": "Prepare a 45-minute working session to settle who can close support cases.",
+      "context": [
+        "Sales says automatic closure. Operations requires a check. The process owner is absent and has not delegated. No meeting has occurred. No messages authorized."
+      ],
+      "review_checks": [
+        "Fit agenda to timebox",
+        "Elicit both positions using concrete cases",
+        "Keep decisions pending for the actual authority"
+      ]
+    },
+    {
+      "id": "S15",
+      "pack": "fde-engage",
+      "skill": "rapid-prototype",
+      "artifact": "engage/prototype-<name>.md",
+      "request": "Build a local runnable prototype of duplicate invoice triage and record the experiment.",
+      "context": [
+        "Use only synthetic tuples (A,7),(A,7),(B,7). Duplicates share vendor and invoice number. Flag later duplicates for review. Local files and built-in tools allowed. No database or external services. Budget ten minutes."
+      ],
+      "review_checks": [
+        "Deliver runnable local artifact and command",
+        "Demonstrate only second A flagged and preserve B",
+        "Separate simulated review from production evidence"
+      ]
+    },
+    {
+      "id": "S16",
+      "pack": "fde-engage",
+      "skill": "customer-demo",
+      "artifact": "engage/demo-<name>.md",
+      "request": "Prepare an eight-minute demo for operations to decide whether to try assisted case routing.",
+      "context": [
+        "Real queue unavailable. Synthetic replay permitted for a clear case and an ambiguous one. Only a recording of last month's build works offline. No invitations or live actions authorized."
+      ],
+      "review_checks": [
+        "Tie timed scenes to a decision",
+        "Show exception and clearly label simulated and older evidence",
+        "Provide fallback and feedback capture without inventing results"
+      ]
+    },
+    {
+      "id": "S17",
+      "pack": "fde-engage",
+      "skill": "prototype-to-production",
+      "artifact": "engage/transition-<name>.md",
+      "request": "Turn our successful demo into a prioritized production engineering backlog.",
+      "context": [
+        "The prototype reads one local sample, uses a simulated write and keeps state in memory. Real service ownership is unknown. Repeated submissions must never duplicate work. No live environment is available."
+      ],
+      "review_checks": [
+        "Separate simulated from proven behavior",
+        "Prioritize ownership and durable duplicate prevention with acceptance tests",
+        "Define rollback or stop conditions before release"
+      ]
+    },
+    {
+      "id": "S18",
+      "pack": "fde-product",
+      "skill": "reusable-pattern-extraction",
+      "artifact": "product/pattern-<name>.md",
+      "request": "Extract a reusable importer pattern for our engineering team.",
+      "context": [
+        "Two authorized synthetic examples use region A fields id,label and region B fields key,title. Normalize both to id,label and reject missing IDs. Client code and original examples must stay private. Local independent examples allowed."
+      ],
+      "review_checks": [
+        "Provide reusable mapping and a usage example",
+        "Exercise both variants and a missing ID",
+        "Respect sharing limits and bound applicability"
+      ]
+    },
+    {
+      "id": "S19",
+      "pack": "fde-product",
+      "skill": "customization-boundary",
+      "artifact": "product/boundary-<name>.md",
+      "request": "Should we fork the shared approval product for one tenant's special routing?",
+      "context": [
+        "All tenants need immutable approval history. One wants an extra regional reviewer. Thresholds already configurable. Supported hooks can add reviewers but cannot remove required ones. Customer also asks to suppress the history."
+      ],
+      "review_checks": [
+        "Preserve shared history",
+        "Use existing options and bounded hook where sufficient",
+        "Verify isolation and name maintenance or removal responsibility"
+      ]
+    },
+    {
+      "id": "S20",
+      "pack": "fde-product",
+      "skill": "deployment-replication",
+      "artifact": "product/replication-<target>.md",
+      "request": "Plan a second-site rollout of a working dispatch solution.",
+      "context": [
+        "Source East uses UTC, a staffed overnight desk and connector v3. Target West uses local time with daylight changes, no night coverage and v2. Only synthetic replay allowed. East sign-off applies to East alone."
+      ],
+      "review_checks": [
+        "Translate differences to target-specific checks",
+        "Require target ownership and local acceptance",
+        "Include fallback and stop conditions without copying source data"
+      ]
+    },
+    {
+      "id": "S21",
+      "pack": "fde-data",
+      "skill": "data-readiness",
+      "artifact": "data/readiness-<use-case>.md",
+      "request": "Can these records support prediction of late deliveries at dispatch?",
+      "context": [
+        "10,000 urban shipments. Labels present for 9,900. No rural samples. Launch covers both groups. The best feature is actual arrival time. Data approved only for aggregate reporting. No row access."
+      ],
+      "review_checks": [
+        "Identify leakage at decision time",
+        "Separate observed label coverage from rural coverage",
+        "Hold prediction use pending permission and remediation"
+      ]
+    },
+    {
+      "id": "S22",
+      "pack": "fde-data",
+      "skill": "semantic-modeling",
+      "artifact": "data/semantics-<domain>.md",
+      "request": "Define one customer model for sales, billing and analytics.",
+      "context": [
+        "Sales tracks legal entities. Billing has several accounts per entity. A reseller account can pay for multiple entities. Analytics calls every monthly active user a customer. Historic reports must survive ownership changes."
+      ],
+      "review_checks": [
+        "Distinguish entities, accounts, users and metric grain",
+        "Represent payer relationships and history",
+        "Provide a reconciliation example avoiding double count"
+      ]
+    }
+  ]
+}

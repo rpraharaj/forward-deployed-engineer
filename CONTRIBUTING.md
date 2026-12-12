@@ -37,7 +37,7 @@ Salesforce Apex · Low-code platforms (OutSystems, Mendix, Power Platform) · Em
 
 ## 2. Report a procedure that didn't fit 🧭
 
-**37 of 50 skills have no recorded procedure trial.** Four have historical repository-based trials: `repo-recon`, `blast-radius`, `env-bootstrap`, and `characterization-tests`. Seven additions have synthetic artifact trials in [run 16](VALIDATION.md#run-16--seven-synthetic-procedure-trials). Native Codex trials in [run 17](VALIDATION.md#run-17--agent-neutral-procedures-and-native-codex-trials) additionally exercise `context-strategy` and `handover-pack`, alongside two previously tried skills. Coverage is partial and does not establish live client-engagement effectiveness; shared-reference checks are counted separately.
+**37 of 65 skills have no recorded procedure trial.** Four have historical repository-based trials: `repo-recon`, `blast-radius`, `env-bootstrap`, and `characterization-tests`. Seven additions have synthetic artifact trials in [run 16](VALIDATION.md#run-16--seven-synthetic-procedure-trials). Native Codex trials in [run 17](VALIDATION.md#run-17--agent-neutral-procedures-and-native-codex-trials) additionally exercise `context-strategy` and `handover-pack`, alongside two previously tried skills. Fifteen more procedures have initial synthetic comparisons in [run 19](VALIDATION.md#run-19--wave-6-procedure-trials). Coverage is partial and does not establish live client-engagement effectiveness; shared-reference checks are counted separately.
 
 If you used one on real work and the steps were wrong for your situation — a missing step, an ordering that doesn't hold, a stopping condition that fired too early — that's the highest-signal feedback available, and it can't be obtained any other way.
 
@@ -101,14 +101,14 @@ python3 -m pip install -r eval/requirements.txt
 # Offline regression tests; these make no model calls.
 python3 -m unittest discover -s eval -p 'test_*.py' -v
 
-# Run the expanded suite (82 queries) without overwriting historic results.
-# Requires `grok` on PATH.
-python3 eval/run-trigger-eval.py --out eval/trigger-results-expanded.json
-
-# Claude rematch (needs a working Anthropic path — not an OpenRouter remap).
-# Writes eval/trigger-results-claude.json so it does not overwrite the Grok run.
-python3 eval/run-trigger-eval.py --judge claude --out eval/trigger-results-expanded-claude.json
+# Optional model-backed runs. Each may incur charges.
+python3 eval/run-trigger-eval.py
+python3 eval/run-trigger-eval.py --judge claude
 ```
+
+Offline CI covers Python 3.10–3.14 and a macOS shell run. The 120 distinct trigger prompts include paraphrases and ordered pairs. An empty expectation requires `NONE`, including R05. Cases with `then` require both names in order. The first case doubles as a probe. A malformed reply or process failure there stops the run, and a valid wrong choice still runs the remaining cases.
+
+The evaluator defaults to timestamped files under ignored `eval/runs/`. Each result row includes run metadata, the Git revision where available, UTC start, planned/completed counts and hashes of the catalog, prompts fixture and evaluator. Use `--model-version` to record the externally configured model when known. It does not select the model. A custom `--out` must be a JSON path with an existing parent. Use `--overwrite` only for a prior result. Judge errors preserve an existing output. Existing evaluation files outside `eval/runs/` in the repository's `eval/` tree are protected. Inspect limits and review output before archiving a new run.
 
 Or a single ad-hoc query:
 
@@ -129,9 +129,13 @@ Test both directions: your skill wins its own queries, **and** neighbouring skil
 
 The evaluator parses real YAML, including quoted and folded descriptions, and rejects malformed metadata before calling a judge. A reply must contain one or two known skill names, comma-separated, or exactly `NONE` (inline Markdown formatting is tolerated). Empty replies, explanatory prose, unknown names, subprocess failures, and timeouts are errors, not negative passes. Failed cases and errors both return a nonzero exit status. Historic result files retain their original parser's scores; do not present them as a fresh run of the repaired evaluator.
 
+### Exercise complete handoffs
+
+Use `eval/engagement-scenarios.json` to exercise the assessment install, connector release and export incident. Give a fresh tester the request and evidence in order. Withhold review checks and the [worked examples](VALIDATION.md#run-18--local-reliability-and-engagement-walkthroughs). Check artifact continuity, decision quality and what remains unknown. Keep the original snapshots and use a new run directory for a repeat.
+
 ### Trial the new procedures
 
-`eval/procedure-scenarios.json` contains seven synthetic scenarios with requests, raw context, and review checks. Run each in a separate temporary engagement workspace. Give a fresh session the named skill, request, and context; withhold the review checks until inspecting the artifact. Compare with a baseline that has no skill. Use only permitted local resources and synthetic state; do not contact people, make paid model calls, or mutate external systems as part of a scenario without separate authorization.
+`eval/procedure-scenarios.json` contains seven Wave 5 scenarios and `eval/wave6-scenarios.json` contains fifteen Wave 6 scenarios with requests, raw context, and review checks. Run each in a separate temporary engagement workspace. Give a fresh session the named skill, request, and context; withhold the review checks until inspecting the artifact. Compare with a baseline that has no skill. Use only permitted local resources and synthetic state; do not contact people, make paid model calls, or mutate external systems as part of a scenario without separate authorization.
 
 Record the produced artifact, environment/revision, checks met/missed, evidence, and limitations in `VALIDATION.md`. A fixture that parses correctly or a well-formed template is not an executed procedure trial. Favor observed corrections over extra universal rules.
 
@@ -141,7 +145,7 @@ The first executed set is in `eval/procedure-results.json`, with complete synthe
 
 ## 4. Propose a new pack 📦
 
-`fde-core` plus six optional packs is the current split. Sensible extensions:
+`fde-core` plus seven optional packs is the current split. Sensible extensions:
 
 - Industry verticals — `fde-fintech`, `fde-healthcare`, `fde-public-sector`
 - Compliance regimes — regional data protection, sector-specific regulation
@@ -168,19 +172,23 @@ The offline suite above is the portable regression check and exercises actual in
 
 ```bash
 # Optional: validate the retained Claude marketplace integration (requires Claude CLI).
-claude plugin validate . || exit 1
-for pack in fde-core fde-data fde-migration fde-platform fde-operate fde-product fde-ai; do
+claude plugin validate --strict . || exit 1
+for pack in fde-core fde-data fde-migration fde-platform fde-operate fde-product fde-ai fde-engage; do
   claude plugin validate --strict "$pack" || exit 1
 done
 
-for f in fde-*/skills/*/SKILL.md; do
-  d=$(dirname "$f")
-  [ "$(sed -n '2s/^name: //p' "$f")" = "$(basename $d)" ] || echo "NAME MISMATCH: $d"
-  grep -o "\.\./[a-z_-]*/\(references/\)\?[a-z-]*\.md\|references/[a-z-]*\.md" "$f" | sort -u | while read r; do
-    [ -f "$d/$r" ] || echo "BROKEN REF: $(basename $d) -> $r"
-  done
-done
+# Checks references as installed, including cross-pack shared resources.
+python3 -m unittest discover -s eval -p 'test_install_skills.py' -v
 ```
+
+---
+
+## Release checklist
+
+1. Choose a semantic version and update each plugin manifest, the release check and the changelog. Document any migration, compatibility limits and rollback.
+2. Run offline tests across the supported Python matrix and strict marketplace and pack checks. Inspect the working tree and confirm archived evidence is unchanged.
+3. Exercise a fresh install, profile expansion and an update with a deliberate local conflict. Recheck any claimed host behavior in the target agent. Record the exact candidate and limitations in `VALIDATION.md`.
+4. After approval, date the changelog and tag the tested commit as `v<version>`. Publish the release from that tag with the matching changelog and upgrade notes. Keep earlier tags and trial results intact.
 
 ---
 

@@ -132,13 +132,13 @@ Write to `<workspace>/02b-ownership.md`:
 
 | Component | Declared owner | Active maintainer | Last activity | Confidence |
 |---|---|---|---|---|
-| `services/billing` | Team Payments (CODEOWNERS) | J. Okafor, 34 commits/12mo | 3 days ago | confirmed |
+| `services/billing` | Team Payments (CODEOWNERS) | Payments maintainers, 34 commits/12mo | 3 days ago | confirmed |
 | `jobs/reconciliation` | — | **none** — last commit 19 months | 19 months | **orphan** |
 
 ## Orphans
 | Area | Last touched | Last author | Still in use? | Risk |
 |---|---|---|---|---|
-| `jobs/reconciliation` | 19 months | R. Silva (left) | Yes — runs nightly `[confirmed]` | No reviewer, no context |
+| `jobs/reconciliation` | 19 months | Former maintainer | Yes — runs nightly `[confirmed]` | No reviewer, no context |
 
 ## Decision rights
 
@@ -148,11 +148,13 @@ Write to `<workspace>/02b-ownership.md`:
 | Schema change | DBA team | Owning team | Ticket, ~3d |
 | Production deploy | Release manager | On-call | CAB for non-standard |
 
-## People
+## Team contacts
 
-| Name | Role | Owns | Contact | Notes |
+Use role aliases and approved team channels. Keep personal details in the team directory.
+
+| Team | Role | Owns | Contact | Notes |
 |---|---|---|---|---|
-| J. Okafor | Senior eng | billing | Slack `#payments`, UTC+1 | Prefers a heads-up before a PR |
+| Payments | Review lead | billing | `#payments` | Notify before a PR |
 
 ## Historical resources
 <People no longer active but who hold context. Valuable for git-archaeology and knowledge-interview.>

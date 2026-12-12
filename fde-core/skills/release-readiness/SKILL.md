@@ -44,7 +44,8 @@ This skill **gathers**; it doesn't re-derive. It reads:
 | `06-blast-radius-*.md` | Who and what is exposed |
 | `03b-nfrs.md` | Performance, security, compliance obligations |
 | `06b-change-log.md` | What actually shipped, flags, rollback notes |
-| `runbooks/deploy-*.md` | The deploy and rollback procedure |
+| `runbooks/deploy-*.md` | Candidate identity, deployment and rollback procedure |
+| `08b-change-control.md` | Applicable gates, approval scope and exception authority |
 | `ai/evaluation-*.md` *(fde-ai, when applicable)* | Measured model-workflow quality and mandatory acceptance/safety thresholds |
 | `ai/action-safety-*.md` *(fde-ai, when applicable)* | Exercised action boundaries, allowed effects, approval enforcement, and unresolved controls |
 
@@ -55,6 +56,10 @@ For AI work, equivalent evidence is acceptable if `fde-ai` is unavailable; do no
 ## Procedure
 
 ### 1. Gather, don't re-derive
+
+Identify the release candidate first. Record its immutable build ID or digest, source revision, target environment, migrations, configuration and relevant flags. Compare those with functional and regression runs, NFR measurements, rollback rehearsal and each approval. For AI releases include model, prompt and tool versions. Check dates, scope and expiry. A document's header or a passing run on another build alone cannot establish a match.
+
+For each difference, cite evidence that the check still applies or mark the affected dimension red and request targeted re-verification from its owner. Unknown identity counts as a gap. Never recommend GO or GO WITH CONDITIONS while a mandatory check lacks applicable evidence or a valid authorized exception. Keep an audit trail of replaced evidence.
 
 Read the artifacts above. Pull the facts and their citations forward. If `07-verification.md` says AC-3 was verified manually in staging on the 14th, that sentence and its citation move into this document unchanged.
 
@@ -110,7 +115,7 @@ Four forms, all legitimate:
 - **No-go** — a specific gap must close first. Name it, and what closing it takes.
 - **Cannot assess** — insufficient evidence to have a view. Say what's needed. This is honest and occasionally the most useful answer available.
 
-Attach the recommendation **to** the unknowns rather than after them: *"Recommend go, conditional on the staging rollback rehearsal completing. Three unverified items remain, all detectable within the first hour of monitoring."*
+Attach the recommendation **to** the unknowns rather than after them: *"No-go until the required staging rollback rehearsal passes on this candidate. Three other unverified items remain, all detectable within the first hour of monitoring."*
 
 Never soften a red to keep a date. A decision-maker may accept risks within their authority; record the decision, owner, date, and conditions. Verify exception authority against `08b-change-control.md` and the relevant control owner. If that authority is missing or unclear, keep the release blocked and escalate; a recorded instruction alone is not an approval.
 
@@ -150,6 +155,16 @@ Write to `<workspace>/08-release-readiness.md`:
 ## Who is affected
 | Population | How many | Impact if this goes wrong |
 |---|---|---|
+
+## Candidate and evidence
+**Candidate:** <build, revision, environment, migrations, configuration, flags and AI versions if applicable>
+
+| Check | Tested build and environment | Evidence and date | Matches or justified difference | Gap owner and next action |
+|---|---|---|---|---|
+| Functional and regression | | | | |
+| NFR measurements | | | | |
+| Rollback rehearsal | | | | |
+| Approvals and exceptions | | | | |
 
 ## Readiness
 

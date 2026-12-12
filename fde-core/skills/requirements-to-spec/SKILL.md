@@ -41,7 +41,7 @@ Read `discovery/workflow-*.md`, `discovery/opportunities.md`, and `outcomes/<ini
 
 ### 1. Capture the ask verbatim
 
-Record the original wording before you interpret it. Paraphrasing is the first place ambiguity gets silently resolved, and once the paraphrase is written down the original is gone.
+Record the original wording before you interpret it, redacting restricted information and labeling omissions. Paraphrasing is the first place ambiguity gets silently resolved, and once the paraphrase is written down the original is gone.
 
 Also record **who said it, when, and to whom**. Provenance matters: a requirement from the sponsor and a requirement from a developer's recollection of a corridor conversation are different objects, and should not look identical in the document.
 
@@ -109,7 +109,7 @@ An assumption nobody sees isn't an assumption; it's a defect waiting for accepta
 
 ### 8. Get it confirmed
 
-Send the spec to the requester and the sponsor. Ask specifically about the assumptions and the out-of-scope list, since that's where disagreement hides — people read acceptance criteria and nod; they read "will not be backfilled" and object.
+Prepare the spec for the requester and sponsor. Send only with explicit authorization for the action and recipients. Ask specifically about the assumptions and the out-of-scope list, since that's where disagreement hides — people read acceptance criteria and nod; they read "will not be backfilled" and object.
 
 Record who confirmed and when. Unconfirmed, the spec is your interpretation, and should say so in the Confidence line.
 

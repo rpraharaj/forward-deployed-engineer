@@ -3,6 +3,9 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
+import shutil
+import sys
 from pathlib import Path
 import subprocess
 import tempfile
@@ -87,6 +90,85 @@ class MetadataTests(unittest.TestCase):
             runner.load_skills()
 
 
+class OutputTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.folder = self.root / "eval"
+        self.folder.mkdir()
+        self.runner = self.folder / "run-trigger-eval.py"
+        shutil.copyfile(runner.__file__, self.runner)
+        shutil.copyfile(runner.QUERIES, self.folder / "trigger-queries.json")
+        skill = self.root / "fde-test/skills/safe-change"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text("---\nname: safe-change\ndescription: Implement changes\n---\n")
+        self.history = self.folder / "trigger-results.json"
+        self.history.write_text("preserve")
+        self.calls = self.root / "calls"
+        judge = self.root / "grok"
+        judge.write_text('#!/bin/sh\necho call >> "$CALLS"\nexit 3\n')
+        judge.chmod(0o755)
+
+    def evaluate(self, *args):
+        return subprocess.run([sys.executable, str(self.runner), *args], cwd=self.root,
+                              env={**os.environ, "CALLS": str(self.calls),
+                                   "PATH": str(self.root) + os.pathsep + os.environ["PATH"]},
+                              timeout=20, text=True, capture_output=True)
+
+    def test_failed_probe_stops_and_preserves_history(self):
+        result = self.evaluate()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(self.history.read_text(), "preserve")
+        self.assertEqual(self.calls.read_text().splitlines(), ["call"])
+        files = list((self.folder / "runs").glob("*.json"))
+        self.assertEqual(len(files), 1)
+        rows = json.loads(files[0].read_text())
+        self.assertEqual(rows[0]["verdict"], "error")
+        self.assertEqual(rows[0]["run"]["planned"], 120)
+        self.assertIn("started_utc", rows[0]["run"])
+
+    def test_existing_output_rejected_before_judge(self):
+        output = self.root / "old.json"
+        output.write_text("original")
+        for opts in (("--out", str(output)), ("--out", str(self.history), "--overwrite")):
+            self.assertNotEqual(self.evaluate(*opts).returncode, 0)
+            self.assertFalse(self.calls.exists())
+        self.assertEqual(output.read_text(), "original")
+        self.assertEqual(self.history.read_text(), "preserve")
+
+    def test_failed_probe_does_not_replace_requested_output(self):
+        output = self.root / "old.json"
+        output.write_text("[]")
+        result = self.evaluate("--out", str(output), "--overwrite")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(output.read_text(), "[]")
+
+    def test_complete_run_can_replace_explicit_result(self):
+        output = self.root / "current.json"
+        output.write_text("[]")
+        (self.root / "grok").write_text('#!/bin/sh\necho safe-change\n')
+        spec = {"positives": [{"id": "P1", "query": "Implement", "expect": ["safe-change"]}],
+                "negatives": [], "collisions": [], "regressions": []}
+        (self.folder / "trigger-queries.json").write_text(json.dumps(spec))
+        result = self.evaluate("--out", str(output), "--overwrite", "--model-version", "fixture-1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = json.loads(output.read_text())[0]
+        self.assertEqual(row["verdict"], "pass")
+        self.assertEqual(row["run"]["model_version"], "fixture-1")
+        self.assertEqual(row["run"]["completed"], 1)
+
+    def test_r05_needs_explicit_none(self):
+        row = {"id": "R05", "expect": [], "query": "login bug"}
+        self.assertEqual(runner.score_item("regressions", row, ["adoption-plan"])["verdict"], "fail")
+
+    def test_two_stage_requests_require_both_in_order(self):
+        row = {"id": "pair", "query": "A then B", "expect": ["repo-recon"], "then": "safe-change"}
+        for answers, verdict in [(["repo-recon"], "fail"), (["safe-change", "repo-recon"], "fail"),
+                                 (["repo-recon", "safe-change"], "pass")]:
+            self.assertEqual(runner.score_item("collisions", row, answers)["verdict"], verdict)
+
+
 class SuiteTests(unittest.TestCase):
     def run_suite(self, *, kind="positives", reply="safe-change", judge="grok", failure=None,
                   accept_second=None):
@@ -113,6 +195,7 @@ class SuiteTests(unittest.TestCase):
                 mock.patch.object(runner.subprocess, "run", side_effect=failure,
                                   return_value=subprocess.CompletedProcess([], 0, reply, "")) as process,
                 contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()),
             ):
                 code = runner.main()
             self.assertTrue(process.call_args.kwargs["check"])

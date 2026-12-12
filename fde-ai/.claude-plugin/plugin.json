@@ -1,6 +1,6 @@
 {
   "name": "fde-ai",
-  "version": "0.1.0",
-  "description": "FDE skills for evaluating delivered AI workflows and verifying boundaries on agent actions.",
+  "version": "0.3.0",
+  "description": "AI workflow and agent design, retrieval, prompts, reviewer queues, evaluation, action controls and failure diagnosis.",
   "author": { "name": "FDE Portfolio" }
 }

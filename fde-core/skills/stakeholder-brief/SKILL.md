@@ -97,7 +97,7 @@ The discipline of fitting one screen also forces you to decide what actually mat
 
 ## Output template
 
-Write to `<workspace>/briefs/<date>-<topic>.md`, or send directly:
+Write a draft to `<workspace>/briefs/<date>-<topic>.md`. Send only with explicit authorization for the action and recipients.
 
 ```markdown
 # <Topic> — <date>

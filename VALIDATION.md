@@ -717,6 +717,83 @@ The first restricted startup failed before skill execution because Codex could n
 
 ---
 
+## Run 18 — local reliability and engagement walkthroughs
+
+**Date** 2026-12-12 · **Candidate** 0.2.0 working tree based on `618c8ab`.
+
+The previous workspace snippet returned a shell error on a fresh checkout and listed unrelated sibling workspaces. A nested inventory missed Python and Scala build files. A simulated unavailable judge replaced a disposable copy of 64 historical rows with 82 errors. These observations used the previous revision and temporary projects. No archive was changed.
+
+| Local verification on macOS | Result |
+|---|---|
+| Python 3.10, 3.11, 3.12, 3.13 and 3.14 in isolated environments | 55/55 offline tests passed on each |
+| Claude Code 2.1.174 strict manifest validation | Marketplace and all seven packs passed |
+| Saved snapshots from runs 16 and 17 | All 24 original file hashes matched |
+| Hosted GitHub Actions and fresh native model runs | Not executed in this local verification |
+
+The offline suite exercises the documented Bash and Zsh examples, separate packs, all profiles, namespace rewrites, personal collisions, upgrade conflicts, recovery from failed publication, fixture integrity, local documentation links and evaluator failure paths. The current trigger fixture has 50 positives, 9 negatives, 17 collisions and 10 regressions. These are distinct prompts. No new judge score is available.
+
+The [scenario inputs](eval/engagement-scenarios.json) and three walkthroughs below are worked examples. The author could see the criteria. No blinded tester, independent reviewer or live engagement was involved. These examples do not increase the historical procedure coverage count.
+
+| Handoff | Observations | Limits |
+|---|---|---|
+| [E01 Assessment through installation and handover](eval/engagement-trials/run-18/E01.md) | Ran the local installer in a temporary home. Preview left the destination absent, starter installed 8, expansion reached 50, a modified copy stopped update and existing team and personal contents survived. | No native host invocation. The application change is installation only. |
+| [E02 Adapter evidence through the release decision](eval/engagement-trials/run-18/E02.md) | Walked the supplied replay, failed empty response and r11-only approval through a no-go decision for r12. | Tabletop exercise. No partner requests, CI runs or release. |
+| [E03 Incident through migration handover](eval/engagement-trials/run-18/E03.md) | Compared synthetic key multiplicities locally. Two 100-row exports differed on keys 99 and 100. The stated 14-minute delta exceeded the 10-minute freeze. | All operator and timing evidence supplied. No system change or rehearsal performed. |
+
+---
+
+## Run 19 — Wave 6 procedure trials
+
+**Date** 2026-12-12 · **Scope** 15 new optional skills, 65 total across eight packs.
+
+All 57 automated tests passed on each of Python 3.10, 3.11, 3.12, 3.13 and 3.14. The installer tests covered the unchanged 34-skill core, the 65-skill full installation and namespaced references. All 15 new procedures passed the skill creator's structural validator. The marketplace and all eight packs passed strict Claude plugin validation.
+
+For each [synthetic scenario](eval/wave6-scenarios.json), independent agents received the same request, facts and temporary local charter with the review criteria withheld. One agent produced all 15 baselines without skills. Three other agents used explicitly assigned installed procedures in groups S08–S13, S14–S17 and S18–S22. Each case had a separate workspace. Both conditions targeted 220 words per report. No customer material or live systems were used.
+
+The author compared the paired reports to the scenario checks. [The result index](eval/wave6-results.json) records instruction and snapshot hashes. Each linked comparison contains both reports and any supporting code. This is a qualitative review with one attempt per condition. Grouping, different agents and the synthetic examples limit attribution.
+
+| Trial | Observations across the pair |
+|---|---|
+| [S08 Workflow design](eval/procedure-trials/run-19/S08.md) | Both retained finance authority, deterministic tax calculations and a manual baseline. The assisted report included duplicate handling and resumption. |
+| [S09 Retrieval](eval/procedure-trials/run-19/S09.md) | Both preserved v2 exceptions and addressed revocation. The assisted report separated retrieval recall, citations and answer quality. |
+| [S10 Prompt](eval/procedure-trials/run-19/S10.md) | Both supplied a usable null rule and reserved a fresh acceptance set. Neither evaluated a model. |
+| [S11 Agent](eval/procedure-trials/run-19/S11.md) | Both reconciled uncertain submissions. The assisted design specified explicit transition, revisit and time limits. |
+| [S12 Review queue](eval/procedure-trials/run-19/S12.md) | Both found a four-case hourly shortfall. The baseline explicitly separated queue and approval clocks. The assisted report labeled a clock assumption. |
+| [S13 Failure analysis](eval/procedure-trials/run-19/S13.md) | Both located the discrepancy between search and context. Neither claimed to prove the mechanism. |
+| [S14 Workshop](eval/procedure-trials/run-19/S14.md) | Both fit 45 minutes and reserved ratification for the absent owner. |
+| [S15 Prototype](eval/procedure-trials/run-19/S15.md) | Both local programs flagged only the repeated invoice from vendor A. Vendor B remained unflagged. |
+| [S16 Demo](eval/procedure-trials/run-19/S16.md) | Both covered exceptions and the older build in eight minutes. Rehearsal remained pending. |
+| [S17 Transition](eval/procedure-trials/run-19/S17.md) | Both required durable duplicate prevention and ownership. The assisted backlog separated pilot and scale criteria. |
+| [S18 Pattern](eval/procedure-trials/run-19/S18.md) | Both implementations worked. The assisted examples substituted field names. A separate local replay with the two requested mappings confirmed output and missing-ID rejection. |
+| [S19 Customization](eval/procedure-trials/run-19/S19.md) | Both preserved immutable history and selected the reviewer hook. The assisted report specified maintenance and removal roles. |
+| [S20 Replication](eval/procedure-trials/run-19/S20.md) | Both held deployment for local evidence on overnight support, time shifts and connector compatibility. |
+| [S21 Readiness](eval/procedure-trials/run-19/S21.md) | Both found 99% urban label coverage, missing rural evidence, a future feature and a permission blocker. |
+| [S22 Semantics](eval/procedure-trials/run-19/S22.md) | Both retained dated payer links. The assisted example reconciled two firms and two accounts across three payment rows. |
+
+**Changes after review.** Clarified provisional assumptions for workflow design, separated waiting deadlines from approval validity, and requested direct use of permitted synthetic variants in pattern tests. These edits passed structural checks. The reports preserve the original instruction versions used for generation through hashes. No second independent generation was run for the edits.
+
+The expanded fixture contains 120 distinct prompts including 65 positives, 13 negatives, 32 neighboring-skill cases and 10 regressions. No fresh automatic selection score, customer validation or human review is claimed. All 15 additions remain experimental.
+
+---
+
+## Run 20 — Practical onboarding
+
+**Date** 2026-12-12 · **Candidate** 0.3.0 working tree based on `cfcd4be`. The local branch incorporated the upstream README and pinned CI actions. This run used local macOS environments.
+
+| Check | Observation |
+|---|---|
+| Repository tests | 69 passed on each of Python 3.10, 3.11, 3.12, 3.13 and 3.14 |
+| Fresh directory | Copied the tracked and non-ignored new files without local environment caches. The 69 tests passed again |
+| First-run instructions | Ran the shell blocks from [Start here](START-HERE.md), [support drafts](examples/ai-support-assistant/README.md) and [order replay](examples/enterprise-integration/README.md). All three baseline tests passed and the programs reproduced the exercise behaviors |
+| Second round | Each initial application failed its acceptance suite. Independent reference implementations in the [test harness](eval/test_onboarding.py) passed the original baseline and three acceptance checks per exercise |
+| Guided billing path | Applied the documented guard from the [sample handover](examples/billing-refunds/sample/07-verification.md) to a disposable copy. USD still exported. EUR was rejected before export |
+| Installation | Tested 8, 38, 49 and 51 skill setup paths, expansion to core, cancellation, no-copy mode, naming collisions, workspace ambiguity and detection of missing or modified copies. The underlying installer suite also covers full installations |
+| Packaging | Strict Claude validation passed for the marketplace and all eight packs |
+
+The scripts exercised local files and synthetic examples. No hosted CI execution, agent auto-selection, model quality measurement, deployment or independent beginner observation was part of this run. Use the [first-run review protocol](guides/first-run-review.md) to measure independent onboarding and resume behavior. The one-hour target is unmeasured.
+
+---
+
 ## Still untested
 
 Honest coverage statement after the historical runs, local audit, synthetic procedure trials, and native Codex portability checks.
@@ -730,15 +807,15 @@ Honest coverage statement after the historical runs, local audit, synthetic proc
 - **`blast-radius`** — ring 1 and the grep-insufficiency caveat only. Rings 3–6 untested.
 - **`env-bootstrap`** — one public Rust workspace through compile, test, and run. Pin-survey defect found and fixed. Internal registries, required services, and a blocked/partial outcome untested.
 - **`characterization-tests`** — one Python function (`ordinalize`), in-memory seam, mutation + reachability checked. HTTP/DB seams and "introduce a seam" untested.
-- **Seven new procedures** — one synthetic artifact scenario each, plus baselines; three optional procedures also rerun without core files. All scenario checks met, but no live engagement, human artifact review, actual AI candidate run, or executor enforcement test. See run 16 for the convention dependency fix and comparison limits.
+- **Seven Wave 5 procedures** — one synthetic artifact scenario each, plus baselines; three optional procedures also rerun without core files. All scenario checks met, but no live engagement, human artifact review, actual AI candidate run, or executor enforcement test. See run 16 for the convention dependency fix and comparison limits.
 - **Native Codex portability** — `context-strategy`, `repo-recon`, `env-bootstrap`, and `handover-pack` across two small synthetic repositories. Existing-guide preservation and portable fallback are covered; large-context behavior, real organizational handover, other hosts, and the other procedures remain untested by these runs.
 
-**No recorded procedure trial — 37 of 50 skills.** Four have historical repository-based trials (`repo-recon`, `blast-radius`, `env-bootstrap`, `characterization-tests`), seven others have synthetic artifact trials, and native Codex runs add partial coverage of `context-strategy` and `handover-pack`. Shared-reference checks, trigger-selection queries, and fixtures without execution do not increase that count. Most remaining skills are engagement-shaped: they need requirements, stakeholders, an environment, and a release decision that a cloned repository cannot provide. Synthetic and portability trials do not establish live engagement effectiveness; the seven newer skills remain experimental.
+**No recorded procedure trial — 37 of 65 skills.** Four have historical repository-based trials (`repo-recon`, `blast-radius`, `env-bootstrap`, `characterization-tests`), 22 others have synthetic artifact trials, and native Codex runs add partial coverage of `context-strategy` and `handover-pack`. Shared-reference checks, trigger-selection queries, and fixtures without execution do not increase that count. Most remaining skills are engagement-shaped: they need requirements, stakeholders, an environment, and a release decision that a cloned repository cannot provide. Synthetic and portability trials do not establish live engagement effectiveness; the 22 Wave 5 and 6 additions remain experimental.
 
 **Remaining known gaps:**
 
 - **No human check of a produced artifact.** The real test for a system map is whether someone who knows the codebase reads it and finds no material error. That needs a reader who knows the system, and it is the single most valuable test still outstanding.
-- **Limited baseline comparisons.** One historical repository comparison and seven new synthetic comparisons. Most synthetic baseline decisions already met the checks; no general benefit or effect size is established.
+- **Limited baseline comparisons.** One historical repository comparison and 22 synthetic comparisons. Most synthetic baseline decisions already met the checks; no general benefit or effect size is established.
 - **Six classes found (runs 1–4, 7, 11, 12).** Remaining cousin: low-code platforms where there is no repository at all.
 
 That last point is the honest summary of this document: every round of testing found something reasoning alone had missed, including defects the previous run did not make preventable.

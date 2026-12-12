@@ -1,96 +1,50 @@
 # Forward Deployed Engineer Skills & Playbooks
 
-**Start with one outcome:** install [FDE Core](#quick-start), run `repo-recon` in an unfamiliar repository, and compare your working guide with a [real Codex example](#real-codex-output-map-a-small-python-repository).
+**[Start here](START-HERE.md)** · [Practice offline](examples/README.md) · [Start a customer engagement](playbooks/new-engagement.md) · [Find a skill](docs/skill-selector.md) · [Set up an agent](docs/agent-setup.md)
 
-**Contribute a trial:** [try the pinned {fmt} CMake fixture](https://github.com/rpraharaj/forward-deployed-engineer/issues/1). Report the targets your agent found and one source-backed comparison against the expected result.
+A forward deployed engineer (FDE) works with customers to understand a problem, deliver a change and measure its effect. This toolkit provides 65 agent skills across eight packs and ten [engagement playbooks](playbooks/README.md).
 
-
-**50 agent skills across seven packs for forward deployed engineers delivering in unfamiliar organizations and systems.**
-
-FDE Skills is an open-source toolkit for customer discovery, codebase onboarding, enterprise integration, production delivery, AI evaluation, adoption, and handover. Each skill defines a repeatable procedure and a durable artifact, with evidence and explicit limits.
-
-The instructions use the [Agent Skills format](https://agentskills.io/specification). Use them with a coding agent that can read the skills and access the files and tools needed for the task. Codex has a local installation route; Claude Code is an optional plugin integration. Discovery, permissions, and automatic context loading differ—see the [integration guide](docs/integrations.md) and [recorded validation](VALIDATION.md).
+**New to the role?** Investigate a [billing application](examples/billing-refunds/README.md) whose existing test passes. Trace a refund, prepare a recommendation for the delivery lead and compare it with a worked example. No customer access, paid API or agent account is needed.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Skills](https://img.shields.io/badge/skills-50-blue)
-![Packs](https://img.shields.io/badge/packs-7-blue)
-
-[Quick start](#quick-start) · [How to use](#how-to-use-the-skills) · [Skill packs](#fde-skill-packs) · [Troubleshooting](#troubleshooting) · [Testing](#testing-and-limitations)
-
-## What is a forward deployed engineer?
-
-A forward deployed engineer (FDE) works closely with customer or business teams to turn an operational problem into a usable production solution. The work can include discovery, technical scoping, software and data integration, deployment, adoption, and feeding field lessons into a shared product. Responsibilities vary by organization.
-
-This toolkit supports that delivery work. It is also useful to customer-facing software engineers, technical consultants, and solutions engineers implementing systems. These are agent instructions and practical playbooks, not a course or certification.
+![Skills](https://img.shields.io/badge/skills-65-blue)
+![Packs](https://img.shields.io/badge/packs-8-blue)
 
 ## Quick start
 
-Clone the library, then install core into the project where you will work. The installer needs Python 3.10+ and no third-party packages:
+Run these in a terminal with Python 3.10 or later. If you already have this checkout, start in its root and run the last command.
 
 ```bash
 git clone https://github.com/rpraharaj/forward-deployed-engineer.git
-python3 forward-deployed-engineer/scripts/install-skills.py \
-  --dest /path/to/your-project/.agents/skills --packs fde-core
+cd forward-deployed-engineer
+python3 scripts/setup.py
 ```
 
-For Codex, open that project and invoke a skill in the conversation:
+Choose a disposable exercise or an existing project. Review the preview before accepting. Open the **working project** in your agent. Keep the library separate. Project skill copies and engagement notes may appear in Git. Agree how to store each before writing. [Manual mode](docs/agent-setup.md#manual-use) keeps the skills in the checkout.
+
+For a customer project, start with this in Codex chat after setup.
 
 ```text
-$fde-orient I've inherited this payments service. Help me scope a currency-refund change before estimating it.
+$fde-orient Help me scope the customer's request before estimating it.
+Read existing instructions. Confirm the goal, access, workspace and who
+can make the decision. Draft a charter only. No application edits or sends.
 ```
 
-Or describe the situation and let the agent select an available skill. Automatic selection depends on the host and its configuration. `fde-orient` opens or resumes the engagement, identifies the work, and recommends the next installed skills.
+Review the charter before requesting `repo-recon`. [Compare a real Codex map](#real-codex-output-map-a-small-python-repository). If you have no code yet, [prepare for the kickoff](playbooks/new-engagement.md). For an active incident start with [production rescue](playbooks/production-rescue.md).
 
-Add packs when the work needs them. For example, install core and the AI pack into the same destination:
+[First day](guides/first-day.md) · [First week](guides/first-week.md) · [First month](guides/first-30-days.md) · [Human and agent responsibilities](guides/human-agent-responsibilities.md) · [Glossary](docs/glossary.md)
 
-```bash
-python3 forward-deployed-engineer/scripts/install-skills.py \
-  --dest /path/to/your-project/.agents/skills --packs fde-core fde-ai
-```
-
-The installer copies complete skill folders and shared resources. It skips identical folders, preserves unrelated skills, and refuses conflicting files or links before installing anything. Copies are snapshots; see [updating an installation](docs/integrations.md#updating-an-installation) before refreshing changed skills. No global agent configuration or project instruction files are modified.
-
-For Claude Code, use the [optional plugin installation](docs/integrations.md#claude-code-optional-plugin-integration). For other agents, consult their skill discovery rules or explicitly read the skill and its references from the checkout. Keeping the full resource layout matters; copying only `SKILL.md` breaks shared references.
+For scripted installation use [profiles and naming](docs/integrations.md#profiles-and-naming). See the [integration guide](docs/integrations.md) for the Agent Skills format, plugins and host limitations.
 
 ## How to use the skills
 
 1. **Open the working project.** Start the agent in the customer/application repository where you installed the skills. The library checkout supplies instructions; your working project supplies the system to investigate.
-2. **Choose a starting point.** Use `fde-orient` for an unclear engagement, `repo-recon` for an unfamiliar codebase, or the [skill reference](USAGE.md#skill-reference) for a specific task. Describe the situation naturally, or explicitly select a skill. In Codex, type `$skill-name` in the conversation; this is not a shell command.
+2. **Choose a starting point.** Use `fde-orient` for an unclear engagement, `repo-recon` for an unfamiliar codebase with an existing charter, or the [skill reference](USAGE.md#skill-reference) for a specific task. Describe the situation naturally, or explicitly select a skill. In Codex, type `$skill-name` in the conversation; this is not a shell command.
 3. **Supply the goal and boundaries.** State what you need, what evidence and access are available, what actions are allowed, and what is out of scope. Point to existing notes. Agree the workspace location and whether its artifacts should be committed or ignored.
 4. **Review the artifact.** Check source citations, assumptions, unverified claims, and owner questions. A draft plan or an unrun check must remain labelled that way.
 5. **Continue or resume from the files.** Choose the next skill for the unresolved question. In a fresh session, explicitly read the charter, working guide, and relevant artifacts before continuing.
 
-### Worked example: assess a refund change
-
-Start with this prompt in Codex, after installing core:
-
-```text
-$fde-orient I'm assessing an unfamiliar billing service for multi-currency refunds.
-The goal is a grounded scope and feasibility assessment before implementation.
-Repository inspection and local notes are allowed; production access is unavailable.
-Use .fde/ for the engagement. Ask about any missing scope or ownership facts.
-```
-
-Once the charter is written and its open questions are recorded, continue:
-
-```text
-$repo-recon Use .fde/00-engagement.md to map this service: entry points,
-persistence, dependencies, test coverage, and risky areas for the refund change.
-Record evidence and gaps. Do not implement the change.
-```
-
-Expected outputs under the agreed workspace:
-
-```text
-.fde/
-├── 00-engagement.md   # goal, scope, access, owners, and next steps
-├── 02-system-map.md   # repository findings and evidence limits
-└── repo-guide.md      # only when no suitable existing working guide exists
-```
-
-Review the map before estimating: where does a refund enter, what stores its state, and which dependencies remain unverified? Clarify the required behavior with `requirements-to-spec`, then use `feasibility-probe` against that specification and the map. The findings depend on the actual repository; this example does not establish that currency conversion already exists or that a delivery date is feasible.
-
-For an external workspace, manual invocation, session handoff, and the complete walkthrough, see the [detailed user guide](USAGE.md).
+For a reproducible [refund walkthrough](START-HERE.md#try-a-billing-assessment), follow the exercise through a customer decision and local verification. See [USAGE.md](USAGE.md) for the full catalog, workspace rules and session handoffs.
 
 <a id="whats-in-the-box"></a>
 
@@ -107,12 +61,13 @@ Install core for the general delivery lifecycle and add the packs relevant to th
 | Pack | Skills | Supports |
 |---|---:|---|
 | [fde-core](fde-core/skills) | 34 | Orientation, discovery, requirements, comprehension, design, safe changes, verification, release, outcomes, adoption, and handover |
-| [fde-data](fde-data/skills) | 3 | Data archaeology, pipelines, and database changes |
+| [fde-data](fde-data/skills) | 5 | Data readiness, business semantics, archaeology, pipelines and database changes |
 | [fde-migration](fde-migration/skills) | 4 | Dependency upgrades, refactoring seams, cutover, and decommissioning |
 | [fde-platform](fde-platform/skills) | 3 | Enterprise integration, contracts, and vendor platforms |
 | [fde-operate](fde-operate/skills) | 3 | CI diagnosis, observability, and post-deployment watch |
-| [fde-product](fde-product/skills) | 1 | Turning permitted field evidence into a product decision request |
-| [fde-ai](fde-ai/skills) | 2 | AI workflow evaluation and boundaries on agent actions |
+| [fde-product](fde-product/skills) | 4 | Product feedback, reusable patterns, customization boundaries and repeat deployments |
+| [fde-ai](fde-ai/skills) | 8 | AI workflow design, retrieval, prompts, agents, human review, evaluation, action controls and failure analysis |
+| [fde-engage](fde-engage/skills) | 4 | Workshops, executable prototypes, customer demos and production transition |
 
 Browse the [full skill catalog and engagement workflows](USAGE.md). A small, clear engineering task does not need every stage below.
 
@@ -126,15 +81,18 @@ Browse the [full skill catalog and engagement workflows](USAGE.md). A small, cle
 | Evaluate AI behavior | `ai-evaluation`, `agent-action-safety` | Task-quality gates and executor-effect evidence |
 | Support sustained use | `adoption-plan`, `outcome-measurement`, `handover-pack` | Pilot, outcome readout, and continuation brief |
 
-## Example FDE workflows
+## Choose an assignment
 
-**An unfamiliar enterprise integration.** Start with “We need to connect this billing system to a new payments provider.” Orient the engagement, map the relevant flow, specify the contract, probe feasibility, and plan the change and release. Use `fde-platform` for integration and contract work. The result includes a grounded specification, evidence about the affected code, and a deploy/rollback runbook.
+| Start with | Your first deliverable |
+|---|---|
+| [Customer discovery](playbooks/new-engagement.md) | Agreed scope and access questions |
+| [A working demo](playbooks/rapid-prototype.md) | A reproducible slice and a pilot decision |
+| [AI workflow](playbooks/ai-solution-delivery.md) | Evaluation criteria and cases for human review |
+| [Enterprise integration](playbooks/enterprise-integration.md) | Contract and retry behavior |
+| [Low adoption](playbooks/adoption.md) | Workflow gaps and an outcome baseline |
+| [All ten playbooks](playbooks/README.md) | Human decisions, agent requests and stop conditions |
 
-**An AI customer workflow.** Start with “Which support task should we automate, and what would count as a safe result?” Discover the current process, select a bounded use case, and establish an outcome baseline. Design and build the workflow, then evaluate task outcomes and any agent action boundaries before the release decision. Use `fde-ai`; a favorable average cannot waive a mandatory safety gate. Pilot adoption and measure business outcomes separately.
-
-**A deployed tool that people rarely use.** Start with “The tool works technically, but users still do the task in a spreadsheet.” Investigate access and workflow friction with `adoption-plan`, define support and fallback, and measure successful tasks with an eligible-population denominator. `outcome-measurement` distinguishes observed handling-time changes from realized financial benefit.
-
-The [usage guide](USAGE.md) covers 15 engagement archetypes and how the procedures compose.
+The [complete usage guide](USAGE.md#workflows-by-engagement-type) covers 17 engagement types. The [15 most recent skills](USAGE.md#wave-6) are experimental. For a hands-on trial use the [support assistant](examples/ai-support-assistant/README.md) or [order synchronization](examples/enterprise-integration/README.md) exercises.
 
 ## How the skills work
 
@@ -149,19 +107,23 @@ Read the [portfolio design and artifact conventions](DESIGN.md) for the reasonin
 
 ## Testing and limitations
 
+[Onboarding checks](VALIDATION.md#run-20--practical-onboarding) cover the three offline exercises and the guided setup. The [completed billing example](examples/billing-refunds/sample/STATUS.md) shows how to resume from files. The [first-run review](guides/first-run-review.md) describes how to test the experience with a new reader.
+
 The portfolio has been exercised against unfamiliar Rust, .NET, Java/XML, Elixir/Phoenix, and COBOL/CICS/JCL systems, plus a generated OpenAPI client. Those runs exposed assumptions about languages, frameworks, configuration, and where the source of truth lives. Coverage varies by skill; these were not trials of every procedure.
 
-Seven newer procedures have initial synthetic artifact trials: workflow discovery, opportunity selection, outcomes, adoption, field-to-product feedback, AI evaluation, and agent action safety. All met their scenario checks; three optional skills were also retested without core files. They remain **experimental** pending live engagement validation. Baselines already handled most scenario decisions well.
+Seven Wave 5 procedures have initial synthetic artifact trials: workflow discovery, opportunity selection, outcomes, adoption, field-to-product feedback, AI evaluation, and agent action safety. All met their scenario checks; three optional skills were also retested without core files. They remain **experimental** pending live engagement validation. Baselines already handled most scenario decisions well.
 
-Two [native Codex CLI trials](VALIDATION.md#run-17--agent-neutral-procedures-and-native-codex-trials) exercised four core procedures: preserving an existing working guide and creating a portable guide when none existed. A successful installation does not prove that all 50 skills behave identically in every host. Cursor and other hosts require their own runtime trials before claiming tested support.
+All 15 Wave 6 procedures have [synthetic comparisons with unassisted responses](VALIDATION.md#run-19--wave-6-procedure-trials). The baseline responses also handled many decisions well. Live customer and independent human validation remain open.
 
-Historical trigger results apply to the earlier 43-skill catalog and original evaluation method. They are retained in the [validation history](VALIDATION.md), not presented as a current score for the 50-skill catalog. Current checks cover catalog metadata, references, installer behavior, and evaluator regressions; runtime evidence is explicitly scoped.
+Two [native Codex CLI trials](VALIDATION.md#run-17--agent-neutral-procedures-and-native-codex-trials) exercised four core procedures: preserving an existing working guide and creating a portable guide when none existed. A successful installation does not prove that all 65 skills behave identically in every host. Cursor and other hosts require their own runtime trials before claiming tested support.
+
+Historical trigger results apply to the earlier 43-skill catalog and original evaluation method. They are retained in the [validation history](VALIDATION.md), not presented as a current score for the 65-skill catalog. The [earlier checks and walkthroughs](VALIDATION.md#run-18--local-reliability-and-engagement-walkthroughs) cover installation, workspace discovery, nested manifests, evaluator behavior and three illustrative handoffs. The [changelog](CHANGELOG.md) describes the unreleased changes.
 
 ## FAQ
 
 **Is this tied to Claude Code?** No. The procedures and artifacts are agent-neutral. The Claude plugin marketplace is one optional packaging route; the local installer provides a separate route for Codex and other compatible skill directories.
 
-**Which skills should an FDE start with?** Use `fde-orient` for an unclear engagement, `repo-recon` for an unfamiliar codebase, or a more specific skill when the task is already bounded. Core contains 34 skills; optional packs add specialized procedures.
+**Which skills should an FDE start with?** Use `fde-orient` for an unclear engagement, `repo-recon` for an unfamiliar codebase with an existing charter, or a more specific skill when the task is already bounded. Core contains 34 skills; optional packs add specialized procedures.
 
 **Does this require external accounts or MCP servers?** The library itself does not. A particular task may need authorized access to the system it investigates. Missing access or tools become explicit blockers; they are not silently assumed or installed.
 

@@ -59,28 +59,7 @@ Where a masking pipeline already exists, use it. Building a parallel one because
 
 The failure mode of synthetic data is that it's too clean. To generate data that exercises the code, you need to know what real data actually looks like — which you can learn *without seeing any of it*.
 
-Query for shape, never content:
-
-```sql
--- ANSI-shaped aggregates. No personal data returned.
--- Some engines want FILTER (WHERE …); if that fails, use the SUM(CASE) form.
-SELECT COUNT(*), COUNT(DISTINCT customer_id),
-       MIN(created_at), MAX(created_at)
-FROM orders;
-
-SELECT
-  SUM(CASE WHEN postcode IS NULL THEN 1 ELSE 0 END) * 100.0 / COUNT(*) AS pct_null_postcode,
-  SUM(CASE WHEN postcode = '' THEN 1 ELSE 0 END) * 100.0 / COUNT(*) AS pct_empty_postcode
-FROM addresses;
-
-SELECT status, COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC;
-
-SELECT n_orders, COUNT(*) FROM (
-  SELECT customer_id, COUNT(*) AS n_orders FROM orders GROUP BY customer_id
-) t GROUP BY n_orders ORDER BY 1 DESC;
-```
-
-These queries are the home for shape analysis. `data-archaeology` *(fde-data)* points here rather than pasting a second copy.
+Use the approved aggregate examples in `../_shared/data-shape.md`. Record the source, date, scope and sampling limits. The `data-archaeology` skill in `fde-data` uses the same reference.
 
 Aggregate queries are usually permitted where row access isn't, and they tell you what matters: null rates, value distributions, the long tail, the enum values still in the data that the code no longer produces.
 

@@ -2,7 +2,7 @@
   "name": "fde-skills",
   "owner": { "name": "FDE Portfolio" },
   "metadata": {
-    "description": "Seven skill packs for forward deployed engineers delivering in unfamiliar organizations and systems."
+    "description": "Eight skill packs for forward deployed engineers delivering in unfamiliar organizations and systems."
   },
   "plugins": [
     { "name": "fde-core", "source": "./fde-core" },
@@ -11,6 +11,7 @@
     { "name": "fde-platform", "source": "./fde-platform" },
     { "name": "fde-operate", "source": "./fde-operate" },
     { "name": "fde-product", "source": "./fde-product" },
-    { "name": "fde-ai", "source": "./fde-ai" }
+    { "name": "fde-ai", "source": "./fde-ai" },
+    { "name": "fde-engage", "source": "./fde-engage" }
   ]
 }

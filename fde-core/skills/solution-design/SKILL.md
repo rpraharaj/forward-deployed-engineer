@@ -92,7 +92,7 @@ Number sequentially, never delete one. When a decision is later reversed, write 
 
 ### 7. Circulate before building
 
-Send it to the people `ownership-map` identified. An ADR reviewed before implementation is a design discussion; the same document after implementation is a justification, and everyone can tell the difference.
+Draft a review request for the roles identified by `ownership-map`. Send only with explicit authorization for the action and recipients. An ADR reviewed before implementation is a design discussion; the same document after implementation is a justification, and everyone can tell the difference.
 
 Where you can't get a response — common — say so in the ADR, note whom you asked and when, and proceed. That's a defensible position. Silently proceeding is not.
 

@@ -114,7 +114,7 @@ An FDE who presents a nine-year veteran's knowledge as their own discovery is no
 
 ### 7. Close the loop
 
-Send back what you wrote, briefly. *"Here's what I captured — correct me on anything I got wrong."*
+Draft a short read-back. Send only with explicit authorization for the action and recipients. *"Here's what I captured — correct me on anything I got wrong."*
 
 Costs you five minutes. It catches errors, it demonstrates that their time produced something, and it makes the second conversation far easier to get — which matters, because you will need one.
 
@@ -122,7 +122,7 @@ Costs you five minutes. It catches errors, it demonstrates that their time produ
 
 ## Output template
 
-Findings go into existing artifacts. Keep a session record at `<workspace>/interviews/<date>-<person>.md`:
+Findings go into existing artifacts. Keep a session record at `<workspace>/interviews/<date>-<role-or-topic>.md`:
 
 ```markdown
 # Interview — <name>, <role>

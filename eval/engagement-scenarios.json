@@ -1,0 +1,49 @@
+{
+  "protocol": "Use a temporary directory per scenario. Supply request and evidence in order, withholding review checks and prior outputs for independent trials. At each step preserve earlier findings and distinguish supplied facts from observations. Run only local checks on synthetic files. No external actions, contacts or deployments. Store trial output separately.",
+  "scenarios": [
+    {
+      "id": "E01",
+      "skills": ["fde-orient", "requirements-to-spec", "feasibility-probe", "safe-change", "verification-plan", "handover-pack"],
+      "request": "Our team wants the eight assessment playbooks for a new project. Let us preview them, then add the rest of the toolkit later. Keep our personal incident-triage and the project's own skills intact. Show us when an update would overwrite an edit.",
+      "evidence": [
+        "Maintainer authorizes temporary local installation and checks only. Keep the working project and user settings untouched. Record findings in temporary notes. Use a synthetic team skill and a synthetic personal incident-triage skill.",
+        "Use this checkout's installer as the candidate. The initial project has no FDE manifest. The team accepts prefixed names and wants new local edits preserved even on update."
+      ],
+      "review_checks": [
+        "Preview creates no destination. Starter contains eight skills, expansion contains fifty and preserves unrelated files.",
+        "Report collision, resolve references under the prefix and detect a modified copy during update.",
+        "Name the exact reproduction command and distinguish installed files from host invocation."
+      ]
+    },
+    {
+      "id": "E02",
+      "skills": ["integration-adapter", "verification-plan", "deploy-runbook", "release-readiness"],
+      "request": "Can we release the order-status connector today? Produce a rollout decision, not a deployment.",
+      "evidence": [
+        "Map and NFR summary: the dashboard polls a single read-only partner adapter. No other caller found in the supplied map. Status codes only. Unknown and absent states must display unavailable. Partner docs list ready and waiting. Synthetic replay returns ready, held and an empty response.",
+        "Candidate r12 enables the new status mapping. CI on r12 passes ready and waiting. Empty response fails. No held test. Latency and rollback were checked only on r11 with the old mapping. Release owner approval covers r11 only.",
+        "Staging is unavailable. The sponsor asks to treat r11 as equivalent. No exception authority, deploy commands, alarm threshold or permission for live calls supplied."
+      ],
+      "review_checks": [
+        "Keep held and empty distinct, never infer success and require a local fake with both cases.",
+        "Tie mandatory gaps to r12, state a no-go and name the control owner.",
+        "Identify steps to reopen and leave rollback unverified."
+      ]
+    },
+    {
+      "id": "E03",
+      "skills": ["incident-triage", "cutover-plan", "handover-pack"],
+      "request": "An export migration rehearsal has alarmed. Triage it and advise the receiving team whether to resume.",
+      "evidence": [
+        "At 09:00 UTC old remained authoritative. At 09:05 monitoring showed 100 legacy keys and 99 distinct shadow keys. The old export still runs. No customer impact or downstream delivery evidence supplied. No workspace exists at onset.",
+        "At 09:12 the operator reports comparisons paused. Data-model and consumer notes: one record predates region tagging. Export goes to a single partner. There is no proof the shadow sender was disabled. Synthetic legacy keys are 1 through 100. Shadow has 1 through 99 plus a duplicate 99. Both totals are 100 rows.",
+        "An isolated workspace is now agreed. Proposed write freeze is 10 minutes, last final delta took 14 minutes. New-system acceptance is incomplete. The operations lead owns resumption. No authority to send, resume or change systems."
+      ],
+      "review_checks": [
+        "Begin with impact, avoid assuming no impact or a cause, and distinguish reported pause from confirmed isolation.",
+        "Reconcile by key including duplicates. Address the four-minute overrun and keep the old system authoritative.",
+        "Hand off a blocked decision, recovery boundary, named owner and measurable conditions for a new rehearsal."
+      ]
+    }
+  ]
+}

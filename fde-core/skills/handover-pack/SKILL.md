@@ -36,6 +36,8 @@ The `<workspace>/` workspace. This skill consolidates rather than creates — if
 
 ## Procedure
 
+For multi-session work refresh the workspace status links, owner, remaining permissions and exact next step. Compare the record with the source revision. Keep acceptance pending until confirmed by the receiver.
+
 ### 1. Start two weeks out
 
 The single most important instruction. A handover written in the final days is rushed, and the final days are exactly when people want your time for other things.

@@ -1,11 +1,11 @@
 # FDE Skills — User guide
 
-An operator's manual for the forward deployed engineer skill portfolio.
+[First-time walkthrough](START-HERE.md) · [Choose a playbook](playbooks/README.md) · [Who decides what](guides/human-agent-responsibilities.md) · [Practice projects](examples/README.md)
 
-**Currently built:** 50 skills across seven packs — `fde-core` (34) plus six optional packs. The seven additions for discovery, outcomes, adoption, product feedback, and AI are experimental.
+**Currently built:** 65 skills across eight packs — `fde-core` (34) plus seven optional packs. Waves 5 and 6 remain experimental.
 **Why it's shaped this way:** [DESIGN.md](DESIGN.md) · **What was tested:** [VALIDATION.md](VALIDATION.md)
 
-[Install](#install) · [Start a session](#start-in-your-working-project) · [Choose and invoke](#choose-and-invoke-a-skill) · [Worked walkthrough](#your-first-day) · [Review outputs](#review-and-continue) · [Resume](#resume-or-switch-agents) · [All 50 skills](#skill-reference) · [Troubleshooting](#troubleshooting)
+[Install](#install) · [Start a session](#start-in-your-working-project) · [Choose and invoke](#choose-and-invoke-a-skill) · [Worked walkthrough](#your-first-day) · [Review outputs](#review-and-continue) · [Resume](#resume-or-switch-agents) · [All 65 skills](#skill-reference) · [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -18,6 +18,8 @@ The skills focus on delivery procedures rather than language-specific code gener
 ---
 
 ## Install
+
+For guided setup run `python3 scripts/setup.py` in the library. See [agent setup](docs/agent-setup.md) for a preview, checks and the no-copy route. The eight-skill starter covers assessment with access already in hand. Choose core before the access, implementation and release steps in this guide.
 
 Start with `fde-core` for the general delivery lifecycle. Add the pack that matches the engagement archetype `fde-orient` identifies. A specialized pack can be used separately when its prerequisites and engagement artifacts already exist.
 
@@ -33,12 +35,13 @@ Add optional packs to `--packs`, for example `fde-core fde-data fde-ai`. The ins
 | Pack | Install when the engagement is | Skills |
 |---|---|---|
 | `fde-core` | general delivery lifecycle | 34 |
-| `fde-data` | analytics, ETL, warehouse, reporting, schema change | 3 |
+| `fde-data` | data fitness, semantic definitions, analytics, pipelines and schema changes | 5 |
 | `fde-migration` | replatform, EOL upgrade, cutover, decommission | 4 |
 | `fde-platform` | integration, contract design, COTS (SAP/Salesforce/ServiceNow) | 3 |
 | `fde-operate` | running what you shipped — pipelines, watch, observability | 3 |
-| `fde-product` | vendor FDEs turning permitted field evidence into shared product improvements | 1 |
-| `fde-ai` | delivered AI task evaluation and boundaries on agent tool actions | 2 |
+| `fde-product` | field feedback, reusable patterns, tenant variation and repeat deployments | 4 |
+| `fde-ai` | AI workflows, retrieval, prompts, tool use, human review, acceptance and diagnosis | 8 |
+| `fde-engage` | customer workshops, prototypes, demos and pilot preparation | 4 |
 
 The split is deliberate. Native skill hosts expose metadata before loading selected procedures, with discovery and context budgets that vary by host. Installing only what the engagement needs keeps that catalog focused.
 
@@ -76,13 +79,10 @@ Use `fde-orient` to open a new engagement or resume an existing one. It reads lo
 
 Resolution follows the [shared workspace conventions](fde-core/skills/_shared/workspace-conventions.md):
 
-1. An existing directory explicitly set by `FDE_WORKSPACE`.
-2. The charter's `## Workspace` → **Location** field, located in `.fde/00-engagement.md` or a sibling engagement workspace.
-3. An existing `.fde/` at the working repository root.
-4. An existing `../<repo-name>-fde/` adjacent to the checkout.
-5. Agree and initialize a location through `fde-orient` when none exists.
-
-An explicitly configured but unavailable path must be resolved; later skills do not silently fall back. `<workspace>` in a procedure means the resolved path, not a literal folder name.
+1. Use a nonempty `FDE_WORKSPACE` when explicitly set. An unavailable location blocks fallback. Only `fde-orient` may initialize an agreed new location.
+2. Otherwise check **only** `.fde/` at the repository root and the exact sibling `../<repo-name>-fde/`. Never enumerate other engagements. If both exist, ask which one to use before reading either charter.
+3. Check the chosen `00-engagement.md` for the repository identifier and workspace Location. Resolve relative charter paths from the repository root. Confirm mismatches, moved checkouts and ambiguous legacy charters before following a pointer or writing. Use approved project identifiers, never raw remote URLs. An agreed external location outside these two paths needs an explicit setting or user direction.
+4. If neither exists, agree a location with `fde-orient`. Record it and the decision to commit or ignore artifacts in the charter.
 
 For an external workspace, a shell-launched session can inherit the setting:
 
@@ -103,7 +103,7 @@ Choose the next skill for the question you need answered, not a whole lifecycle 
 |---|---|---|
 | New or unclear engagement | `fde-orient` | Goal, boundaries, owners, workspace, and a short next-step sequence |
 | Several possible customer problems | `use-case-selection` | A constrained comparison and first investigation |
-| Unfamiliar codebase | `repo-recon` | A bounded map with evidence and gaps |
+| Unfamiliar codebase with a charter | `repo-recon` | A bounded map with evidence and gaps |
 | Vague requested behavior | `requirements-to-spec` | Testable requirements and explicit exclusions |
 | Requirements exist but effort is uncertain | `feasibility-probe` | Requirements grounded in the actual system |
 | Well-scoped, authorized code change | `safe-change` | A verified change and change record |
@@ -238,6 +238,8 @@ For example, the probe might find an existing conversion helper, a published con
 
 **Produces:** `.fde/04-feasibility.md`
 
+Before progressing, review the [delivery checkpoints](playbooks/README.md#delivery-checkpoints). Resolve scope, relevant non-functional targets, design, impact and test gaps. Obtain the applicable approvals. If the customer requested an assessment, deliver a decision brief and stop here.
+
 ### 7. Build it
 
 > *"Let's implement R1."*
@@ -245,6 +247,8 @@ For example, the probe might find an existing conversion helper, a published con
 Use **`safe-change`** only once R1 is scoped and implementation is authorized. Establish a test baseline, inspect the affected behavior and callers, add characterization coverage where needed, make a bounded change, and verify the requirement. Prepare rollback and satisfy the skill's prerequisites; do not infer implementation permission from the earlier assessment request.
 
 **Produces:** the change, plus `.fde/06b-change-log.md`
+
+Before release review, connect the current candidate to `verification-plan`, `deploy-runbook` and applicable `change-control-navigation` evidence. Identify the owner and verify recovery in an authorized setting. Missing evidence remains visible.
 
 ### 8. Decide whether to ship
 
@@ -294,7 +298,7 @@ When prerequisites cannot be supplied, use the [missing-input guidance](#when-an
 
 ## Resume or switch agents
 
-Before ending a session, update the relevant artifacts, working guide, current revision, unresolved questions, and exact next step. Preserve existing project instructions rather than creating a competing copy for each host.
+For multi-session work, keep [STATUS.md](templates/engagement-status.md) in the agreed workspace. Link decisions to source files, record the next permitted step and flag stale evidence. Before ending a session, update the relevant artifacts, working guide, current revision, unresolved questions, and exact next step. Preserve existing project instructions rather than creating a competing copy for each host.
 
 In a new session, open the same working project and make the required skills available through that host's integration. Explicitly request the relevant files:
 
@@ -331,7 +335,7 @@ Waves 1–3 are in `fde-core`. Waves 4–5 name the pack explicitly. Requests il
 | Skill | Example request | Produces |
 |---|---|---|
 | **`env-bootstrap`** | "can't build this", "works on my machine", broken local setup | `01-environment.md` |
-| **`knowledge-interview`** | "meeting the person who built this", "the code can't tell me why" | `interviews/<date>-<person>.md` |
+| **`knowledge-interview`** | "meeting the person who built this", "the code can't tell me why" | `interviews/<date>-<role-or-topic>.md` |
 | **`trace-the-flow`** | "what happens when a customer does X", "how does this actually work" | `traces/<operation>.md` |
 | **`blast-radius`** | "what breaks if we touch this", before anything shared or published | `06-blast-radius-<change>.md` |
 | **`characterization-tests`** | "no tests here and I need to change it", "nobody knows what it does" | tests + change-log note |
@@ -400,20 +404,48 @@ Human workflow discovery complements code tracing; opportunity selection precede
 
 ---
 
+<a id="wave-6"></a>
+
+### Wave 6 — AI engineering, customer engagement, product reuse and data
+
+These 15 experimental playbooks come in optional packs. Each example links to the full procedure. The paths are relative to your engagement workspace. Prototype and pattern reports link to the runnable work where authorized.
+
+| Skill | Pack | Example request | Record |
+|---|---|---|---|
+| [`ai-workflow-design`](fde-ai/skills/ai-workflow-design/SKILL.md) | `fde-ai` | Divide invoice handling between code, AI and people. Should we automate it all? | `ai/workflow-<name>.md` |
+| [`rag-engineering`](fde-ai/skills/rag-engineering/SKILL.md) | `fde-ai` | Design search and citations for a staff policy assistant. | `ai/retrieval-<name>.md` |
+| [`prompt-engineering`](fde-ai/skills/prompt-engineering/SKILL.md) | `fde-ai` | Draft and choose an improved prompt for extracting promised dates from notes. | `ai/prompt-<name>.md` |
+| [`agent-design`](fde-ai/skills/agent-design/SKILL.md) | `fde-ai` | Design the execution loop for an assistant that tracks replacement orders. | `ai/agent-<name>.md` |
+| [`human-in-the-loop`](fde-ai/skills/human-in-the-loop/SKILL.md) | `fde-ai` | Design the human exception queue for proposed refunds. | `ai/review-<name>.md` |
+| [`ai-failure-analysis`](fde-ai/skills/ai-failure-analysis/SKILL.md) | `fde-ai` | Find why our assistant answered with the old return window and design a regression. | `ai/failure-<name>.md` |
+| [`discovery-workshop`](fde-engage/skills/discovery-workshop/SKILL.md) | `fde-engage` | Prepare a 45-minute working session to settle who can close support cases. | `engage/workshop-<topic>.md` |
+| [`rapid-prototype`](fde-engage/skills/rapid-prototype/SKILL.md) | `fde-engage` | Build a local runnable prototype of duplicate invoice triage and record the experiment. | `engage/prototype-<name>.md` |
+| [`customer-demo`](fde-engage/skills/customer-demo/SKILL.md) | `fde-engage` | Prepare an eight-minute demo for operations to decide whether to try assisted case routing. | `engage/demo-<name>.md` |
+| [`prototype-to-production`](fde-engage/skills/prototype-to-production/SKILL.md) | `fde-engage` | Turn our successful demo into a prioritized production engineering backlog. | `engage/transition-<name>.md` |
+| [`reusable-pattern-extraction`](fde-product/skills/reusable-pattern-extraction/SKILL.md) | `fde-product` | Extract a reusable importer pattern for our engineering team. | `product/pattern-<name>.md` |
+| [`customization-boundary`](fde-product/skills/customization-boundary/SKILL.md) | `fde-product` | Should we fork the shared approval product for one tenant's special routing? | `product/boundary-<name>.md` |
+| [`deployment-replication`](fde-product/skills/deployment-replication/SKILL.md) | `fde-product` | Plan a second-site rollout of a working dispatch solution. | `product/replication-<target>.md` |
+| [`data-readiness`](fde-data/skills/data-readiness/SKILL.md) | `fde-data` | Can these records support prediction of late deliveries at dispatch? | `data/readiness-<use-case>.md` |
+| [`semantic-modeling`](fde-data/skills/semantic-modeling/SKILL.md) | `fde-data` | Define one customer model for sales, billing and analytics. | `data/semantics-<domain>.md` |
+
+**AI example.** For an invoice assistant, start with `ai-workflow-design` to choose which steps need interpretation. Use `data-readiness` from `fde-data` if representative inputs are uncertain. Add `rag-engineering` only for document evidence, `prompt-engineering` for instruction changes, `agent-design` for tool orchestration and `human-in-the-loop` for reviewer operations. Check the candidate with `ai-evaluation` and applicable `agent-action-safety` tests. Investigate a specific failure with `ai-failure-analysis`.
+
+**Field example.** If two sites use different definitions of a customer, establish the grain and history with `semantic-modeling` in `fde-data`. In `fde-product`, choose `customization-boundary` to decide which variations stay local, `reusable-pattern-extraction` to produce a permitted asset and `deployment-replication` to plan the next site’s acceptance. A request for a product decision still belongs to `field-to-product`.
+
 ## Workflows by engagement type
 
-`fde-orient` picks one of these and sequences it. All 50 skills exist; install the pack the charter names before sequencing pack skills. Paths show main stages; insert each stage's actual prerequisites when needed.
+`fde-orient` picks one of these and sequences it. All 65 skills exist; install the pack the charter names before sequencing pack skills. Paths show main stages; insert each stage's actual prerequisites when needed.
 
 | Engagement | Path |
 |---|---|
 | **Brownfield enhancement** | orient → access → env-bootstrap → recon → requirements → feasibility → trace → blast-radius → characterization → safe-change → verification → deploy-runbook → release-readiness |
-| **Assessment only** | orient → recon → feasibility → blast-radius → stakeholder-brief |
+| **Assessment only** | orient → recon → requirements → feasibility → blast-radius → stakeholder-brief |
 | **Rescue / stabilization** | incident-triage → orient *(reclassify honestly)* → env-bootstrap → recon → ci-forensics *(fde-operate)* → verification-plan → delivery-plan |
 | **Integration** | orient → recon *(both sides)* → requirements → NFR baseline → feasibility → blast-radius → contract-design → integration-adapter *(fde-platform)* → verification → release-readiness |
 | **Migration / replatform** | orient → recon → data-archaeology *(fde-data)* → solution-design → refactor-seams *(fde-migration)* → verification → cutover-plan *(fde-migration)* → post-deploy-watch *(fde-operate, or core runbook fallback)* |
 | **Spike / PoC** | orient → timeboxed feasibility → stakeholder-brief |
 | **Greenfield in an existing organization** | orient → platform recon → requirements → nfr-baseline → solution-design → build → verification → deploy-runbook |
-| **Version / EOL upgrade** | orient → recon → dependency-upgrade *(fde-migration)* → blast-radius → characterization → staged deploy-runbook → verification |
+| **Version / EOL upgrade** | orient → recon → dependency-upgrade *(fde-migration)* → blast-radius → characterization → verification → staged deploy-runbook |
 | **Data / analytics** | orient → recon → data-archaeology → data-pipeline-work *(both fde-data)* → test-data-strategy → release-readiness |
 | **COTS / package** | orient → platform/configuration recon → requirements → cots-configuration *(fde-platform)* → change-control-navigation → cutover-plan *(only with fde-migration)* |
 | **Decommission** | orient → recon → decommission-plan *(fde-migration)* |
@@ -421,10 +453,12 @@ Human workflow discovery complements code tracing; opportunity selection precede
 | **Open problem / opportunity selection** | workflow-discovery → use-case-selection → outcome-measurement *(baseline)* → requirements → feasibility |
 | **AI workflow / agent delivery** | requirements → feasibility → design → ai-evaluation *(plan)* → agent-action-safety *(policy, if tool actions)* → build → action-boundary tests → ai-evaluation *(candidate)* → verification → release-readiness; AI skills require fde-ai |
 | **Field lessons for a shared product** | permitted deployment evidence → field-to-product *(fde-product)* → product-owner decision |
+| **Customer prototype** | discovery-workshop (if needed) → rapid-prototype → customer-demo → prototype-to-production (fde-engage) → ordinary delivery if approved |
+| **Repeat deployment** | deployment-replication → customization-boundary for local variations (fde-product) → fresh target verification and sign-off |
 
 Brownfield enhancement — the most common engagement type — is covered end to end in `fde-core`.
 
-Fifteen archetypes are defined in total — see [DESIGN.md §7](DESIGN.md). If none fits, `fde-orient` will say so rather than force one, and compose a path from first principles. After release, use `adoption-plan` and dated `outcome-measurement` readouts when the engagement includes those responsibilities; they do not replace release checks.
+Seventeen archetypes are defined in total — see [DESIGN.md §7](DESIGN.md). If none fits, `fde-orient` will say so rather than force one, and compose a path from first principles. After release, use `adoption-plan` and dated `outcome-measurement` readouts when the engagement includes those responsibilities; they do not replace release checks.
 
 ---
 
@@ -468,9 +502,9 @@ That's an honest artifact. What the skills won't do is silently reconstruct a mi
 
 ## What is built vs what is tested
 
-All 50 skills are built. What remains untested is most of their **procedures** — see [VALIDATION.md](VALIDATION.md) for the precise coverage statement. The seven new procedures remain experimental after passing their initial synthetic scenario checks. Requests and criteria are in `eval/procedure-scenarios.json`; executed results and artifact snapshots are indexed by `eval/procedure-results.json`.
+All 65 skills are built. What remains untested is most of their **procedures** — see [VALIDATION.md](VALIDATION.md) for the precise coverage statement. The seven Wave 5 procedures remain experimental after passing their initial synthetic scenario checks. Requests and criteria are in `eval/procedure-scenarios.json`; executed results and artifact snapshots are indexed by `eval/procedure-results.json`.
 
-Historical triggering results are 42/43 first choice on Claude before the description edits, then 43/43 on Grok, both for the earlier catalog. Those runs used the older permissive reply parser and did not establish valid runtime metadata. The repaired evaluator requires valid YAML and explicit answer syntax; the expanded 82-query suite covers all 50 skill descriptions. Consult the latest validation entry for actual execution results. Four skills have historical repository-based trials (`repo-recon`, `blast-radius`, `env-bootstrap`, `characterization-tests`), seven others have synthetic artifact trials, and native Codex trials add partial coverage of `context-strategy` and `handover-pack`. The remaining 37 have no recorded procedure trial. Shared-reference checks do not add to the skill count.
+Historical triggering results are 42/43 first choice on Claude before the description edits, then 43/43 on Grok, both for the earlier catalog. Those runs used the older permissive reply parser and did not establish valid runtime metadata. The repaired evaluator requires valid YAML and explicit answer syntax; the expanded 120-query suite covers all 65 skill descriptions. Consult the latest validation entry for actual execution results. Four skills have historical repository-based trials (`repo-recon`, `blast-radius`, `env-bootstrap`, `characterization-tests`), seven others have synthetic artifact trials, and native Codex trials add partial coverage of `context-strategy` and `handover-pack`. All 15 Wave 6 procedures have [initial synthetic comparisons](VALIDATION.md#run-19--wave-6-procedure-trials). The remaining 37 lack comparable procedure trials. The [three worked handoffs](VALIDATION.md#run-18--local-reliability-and-engagement-walkthroughs) are counted separately. Shared-reference checks do not add to the skill count.
 
 If you hit a skill whose procedure doesn't fit your situation, that's a finding worth recording — it's better evidence than anything in the design document.
 
@@ -507,7 +541,7 @@ If `../_shared/...` or `references/...` cannot be read, confirm that the complet
 
 ### Installer conflict or stale copies
 
-An "Existing files conflict" or symlink conflict stops the installer before copying new folders. It is not permission to overwrite team files. Identify the affected folder, compare it with the source, and follow the [deliberate update procedure](docs/integrations.md#updating-an-installation): back up and remove only copies you intend to replace, then reinstall. Keep any local edits for review. Pulling the library does not update previously copied skills automatically.
+An "Existing files conflict" or symlink conflict stops the installer before copying new folders. It is not permission to overwrite team files. Use `--dry-run` and the [update procedure](docs/integrations.md#updating-an-installation). Use `--update` for unchanged installer-managed copies. Keep local edits and unmanaged files for manual review. Pulling the library does not update previously copied skills automatically.
 
 ### Missing or misplaced engagement artifacts
 

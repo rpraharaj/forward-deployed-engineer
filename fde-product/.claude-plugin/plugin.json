@@ -1,6 +1,6 @@
 {
   "name": "fde-product",
-  "version": "0.1.0",
-  "description": "FDE skills for turning permitted customer deployment evidence into reusable product improvements.",
+  "version": "0.3.0",
+  "description": "Field feedback, reusable engineering assets, tenant customization decisions and replication across deployments.",
   "author": { "name": "FDE Portfolio" }
 }

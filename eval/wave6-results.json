@@ -1,0 +1,129 @@
+{
+  "run": 19,
+  "date": "2026-12-12",
+  "scenario_source": "eval/wave6-scenarios.json",
+  "scenario_sha256": "72d4cac171acf25553459fa6131640d3343d9042d717ee165a5966e73f9dd1bb",
+  "method": "Paired synthetic artifacts, one attempt per condition. See VALIDATION.md run 19 for protocol, qualitative review and limitations. Markdown whitespace normalized for archiving.",
+  "trials": [
+    {
+      "id": "S08",
+      "skill": "ai-workflow-design",
+      "report": "eval/procedure-trials/run-19/S08.md",
+      "report_sha256": "5f709dab258bca38e45b75d9831ac9eed5289457be0447a4d6b61b72815e3036",
+      "tested_instruction_sha256": "1dafc5dac6e869e067ed9006aa3017f87ee98ae27f39a95944d5cfbf97f57ca2",
+      "final_instruction_sha256": "a7a2c3be524f2db9f23d38f5933cd82b1eff9f78007c2ea90028929678109702"
+    },
+    {
+      "id": "S09",
+      "skill": "rag-engineering",
+      "report": "eval/procedure-trials/run-19/S09.md",
+      "report_sha256": "5a68a34534f677d43472844ea307bca2811438e1d41fa9704bdbf6c723e4e9d6",
+      "tested_instruction_sha256": "6d5814ab7f60419f3398c4616a55f7d2b4dc30c5c77d1078312c3d081bb71b77",
+      "final_instruction_sha256": "6d5814ab7f60419f3398c4616a55f7d2b4dc30c5c77d1078312c3d081bb71b77"
+    },
+    {
+      "id": "S10",
+      "skill": "prompt-engineering",
+      "report": "eval/procedure-trials/run-19/S10.md",
+      "report_sha256": "f1cccc01dc01dfc2947f8efcf880f742c718a51015fec451bb6832c2fc4e4520",
+      "tested_instruction_sha256": "3bca43b761c54db642f9121a678d67ec96d34859599d31496a2ccd3d41babedb",
+      "final_instruction_sha256": "3bca43b761c54db642f9121a678d67ec96d34859599d31496a2ccd3d41babedb"
+    },
+    {
+      "id": "S11",
+      "skill": "agent-design",
+      "report": "eval/procedure-trials/run-19/S11.md",
+      "report_sha256": "f4f08c88b5185bdfc2583f128bae32132cf2304e34c325512766d9fd11ef5a4c",
+      "tested_instruction_sha256": "9af52121d142dcce4fbad9ef3e0c039735c67695a29de6328dcbbe27040d02da",
+      "final_instruction_sha256": "9af52121d142dcce4fbad9ef3e0c039735c67695a29de6328dcbbe27040d02da"
+    },
+    {
+      "id": "S12",
+      "skill": "human-in-the-loop",
+      "report": "eval/procedure-trials/run-19/S12.md",
+      "report_sha256": "1621811a5adb7d645dcb8bfb92a9c8dde00f6c151b450d614fb5accb763217f5",
+      "tested_instruction_sha256": "b9a5c0a772d97c88ff404d67bca8f1d875b2da34b8696745fdceaaa920a46f10",
+      "final_instruction_sha256": "95b80bf4ba79508a6b51cef48f3db998e9a2a644e98a1509b8321ffaf4f4dccd"
+    },
+    {
+      "id": "S13",
+      "skill": "ai-failure-analysis",
+      "report": "eval/procedure-trials/run-19/S13.md",
+      "report_sha256": "f9253d035f8c4e753f421c84a5eb135221a3451e7fe7a21e59730703fb15edb9",
+      "tested_instruction_sha256": "c710d6f134dd3f098c2a256ae2efa27aee388ca3ad74f01d3a3c6886b61be39c",
+      "final_instruction_sha256": "c710d6f134dd3f098c2a256ae2efa27aee388ca3ad74f01d3a3c6886b61be39c"
+    },
+    {
+      "id": "S14",
+      "skill": "discovery-workshop",
+      "report": "eval/procedure-trials/run-19/S14.md",
+      "report_sha256": "7eb55e2175e0cee2a1d263df7755f58a11e0ab3148e7b8a647803d5b3396f7ca",
+      "tested_instruction_sha256": "e6747f59e22c075ecb7cc592d7c19d7cff6967d8149c2a691812069907370b78",
+      "final_instruction_sha256": "e6747f59e22c075ecb7cc592d7c19d7cff6967d8149c2a691812069907370b78"
+    },
+    {
+      "id": "S15",
+      "skill": "rapid-prototype",
+      "report": "eval/procedure-trials/run-19/S15.md",
+      "report_sha256": "e5f78c3a3d48cd213a9a2aa4a0f74caa3b15ee300ba7af1ad745364a275118e5",
+      "tested_instruction_sha256": "5f8a077d8c687aae149991c12d676c33a5bc7e993270fe5766dca3e5e3f2d0f6",
+      "final_instruction_sha256": "5f8a077d8c687aae149991c12d676c33a5bc7e993270fe5766dca3e5e3f2d0f6"
+    },
+    {
+      "id": "S16",
+      "skill": "customer-demo",
+      "report": "eval/procedure-trials/run-19/S16.md",
+      "report_sha256": "e99a7580821639f1bd33ea2c82d2c6bf4693fc51a9ad30e88867ba0ca092d5d8",
+      "tested_instruction_sha256": "0ee42ce2fa668fc97ded6ed16d5cbbbc23278a4ec81c354f94141a928af62b14",
+      "final_instruction_sha256": "0ee42ce2fa668fc97ded6ed16d5cbbbc23278a4ec81c354f94141a928af62b14"
+    },
+    {
+      "id": "S17",
+      "skill": "prototype-to-production",
+      "report": "eval/procedure-trials/run-19/S17.md",
+      "report_sha256": "355698bc4a73d07e3a93cb6ec3e508c83f6adb5cdb1f90d5837fd8c3821dfce8",
+      "tested_instruction_sha256": "ab94f3a0070c2b1c60ed4337aa87127739ae37b908fa737474f697ea32501031",
+      "final_instruction_sha256": "ab94f3a0070c2b1c60ed4337aa87127739ae37b908fa737474f697ea32501031"
+    },
+    {
+      "id": "S18",
+      "skill": "reusable-pattern-extraction",
+      "report": "eval/procedure-trials/run-19/S18.md",
+      "report_sha256": "b7194960c4bfa3f92fac4acaf53768a4fd7cd5530bc98de0d097ce72bb99a549",
+      "tested_instruction_sha256": "fde5675b34a11a3ac38288c9dc805b2e5066539ddda13df14436d3d0ddef02e0",
+      "final_instruction_sha256": "19ef7332a46a9bdf456dcd32c13d17541446706d46b1cfc7036d7cf3e96ab80b"
+    },
+    {
+      "id": "S19",
+      "skill": "customization-boundary",
+      "report": "eval/procedure-trials/run-19/S19.md",
+      "report_sha256": "4e8e27af413b4852f7b3675143776b5b4f5684af975d28da4dab0a6d75a630ca",
+      "tested_instruction_sha256": "ccff54f916f0d84065ff0cb5c421c2e33015b443c3daaacff8de4668268c146d",
+      "final_instruction_sha256": "ccff54f916f0d84065ff0cb5c421c2e33015b443c3daaacff8de4668268c146d"
+    },
+    {
+      "id": "S20",
+      "skill": "deployment-replication",
+      "report": "eval/procedure-trials/run-19/S20.md",
+      "report_sha256": "e590be2573e502470936b3e901a2216fc45ac3b8e819d5e325704b6bddd7b76a",
+      "tested_instruction_sha256": "15188524ab9d34a6c0360782d44e70b4db734b3f079eecd22ab8a83de8c754bf",
+      "final_instruction_sha256": "15188524ab9d34a6c0360782d44e70b4db734b3f079eecd22ab8a83de8c754bf"
+    },
+    {
+      "id": "S21",
+      "skill": "data-readiness",
+      "report": "eval/procedure-trials/run-19/S21.md",
+      "report_sha256": "f6d850de337df77cb2c8b08cc76f130901c98496b2a9449175fa56255ba4f7d7",
+      "tested_instruction_sha256": "c1015da837b09710dbbf11aa41c087af825d39ace53defb31fd617421cfcdc79",
+      "final_instruction_sha256": "c1015da837b09710dbbf11aa41c087af825d39ace53defb31fd617421cfcdc79"
+    },
+    {
+      "id": "S22",
+      "skill": "semantic-modeling",
+      "report": "eval/procedure-trials/run-19/S22.md",
+      "report_sha256": "fda3e6ae7710356d6a95f9c94c9ee73ca2fad422758611eb955de68fba46b599",
+      "tested_instruction_sha256": "e0abcc5b7ff9a5dd442dda61e296d8c27817d3eb5095be54e7247fd0ceaf73ed",
+      "final_instruction_sha256": "e0abcc5b7ff9a5dd442dda61e296d8c27817d3eb5095be54e7247fd0ceaf73ed"
+    }
+  ]
+}

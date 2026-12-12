@@ -40,8 +40,8 @@ Resolve `<workspace>` before reading or writing artifacts: read `../_shared/work
 Thirty seconds, and it determines everything downstream. **Do not** `xargs wc` the tree or run `git log` once per file — those hang on the repositories this skill is for.
 
 ```bash
-git ls-files | wc -l
-git ls-files | sed 's/.*\.//' | sort | uniq -c | sort -rn | head -15
+git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | wc -l
+git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | sed 's/.*\.//' | sort | uniq -c | sort -rn | head -15
 du -sh .git
 ```
 

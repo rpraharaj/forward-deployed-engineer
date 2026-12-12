@@ -10,12 +10,15 @@ Skills are presented only as name+description; no SKILL.md bodies, no tools.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
@@ -95,7 +98,7 @@ def ask_grok(prompt: str) -> tuple[str, str]:
             "run_terminal_command,read_file,search_replace,write,grep,list_dir,"
             "web_search,web_fetch,spawn_subagent,use_tool,open_page,image_gen",
         ],
-        cwd="/tmp",
+        cwd=tempfile.gettempdir(),
         capture_output=True,
         text=True,
         timeout=180,
@@ -118,7 +121,7 @@ def ask_claude(prompt: str) -> tuple[str, str]:
             "--disallowed-tools",
             "Bash,Read,Edit,Write,Glob,Grep,WebSearch,WebFetch,Agent,Skill",
         ],
-        cwd="/tmp",
+        cwd=tempfile.gettempdir(),
         capture_output=True,
         text=True,
         timeout=180,
@@ -142,28 +145,48 @@ def score_item(kind: str, item: dict, picked: list[str]) -> dict:
     expect = item.get("expect") or []
     accept_second = item.get("accept_second") or []
     first = picked[0] if picked else None
-    if kind == "negatives" or (kind == "regressions" and expect == []):
-        ok = picked == []
-        # R05: pass if access-and-onboarding is not first (login 401)
-        if item.get("id") == "R05":
-            ok = first != "access-and-onboarding"
-        verdict = "pass" if ok else "fail"
+    if not expect:
+        verdict = "pass" if not picked else "fail"
+    elif "then" in item:
+        verdict = "pass" if first in expect and picked[1:] == [item["then"]] else "fail"
+    elif first in expect:
+        verdict = "pass"
     else:
-        ok_first = first in expect
-        # known-acceptable: R10 / C05-style
-        if not ok_first and first in accept_second and expect:
-            verdict = "acceptable"
-        else:
-            verdict = "pass" if ok_first else "fail"
+        verdict = "acceptable" if first in accept_second else "fail"
     return {
         "id": item["id"],
         "kind": kind,
         "query": item["query"],
-        "expect": expect,
+        "expect": expect + ([item["then"]] if "then" in item else []),
         "picked": picked,
         "verdict": verdict,
         "note": item.get("note", ""),
     }
+
+
+def revision():
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, timeout=5,
+                              check=True, text=True, capture_output=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
+def publish(out, results, overwrite):
+    # Keep a partial write invisible. Hard-link publication refuses a concurrent writer.
+    with tempfile.NamedTemporaryFile(mode="w", dir=out.parent, delete=False,
+                                     encoding="utf-8") as stream:
+        temp = Path(stream.name)
+        try:
+            json.dump(results, stream, indent=2)
+            stream.write("\n")
+            stream.close()
+            if overwrite:
+                temp.replace(out)
+            else:
+                os.link(temp, out)
+        finally:
+            temp.unlink(missing_ok=True)
 
 
 def main() -> int:
@@ -174,17 +197,39 @@ def main() -> int:
         default="grok",
         help="grok --single (default) or claude -p. Claude needs a working Anthropic path.",
     )
-    ap.add_argument(
-        "--out",
-        default=None,
-        help="Results JSON (default: eval/trigger-results.json, or -claude.json for --judge claude)",
-    )
+    ap.add_argument("--out", type=Path, help="Output JSON (default: timestamped file in eval/runs)")
+    ap.add_argument("--overwrite", action="store_true", help="Replace an explicit result after a complete run")
+    ap.add_argument("--model-version", default="unknown",
+                    help="Record the judge model/version configured externally, without changing it")
     args = ap.parse_args()
-    out = Path(args.out) if args.out else (
-        ROOT / "eval" / ("trigger-results-claude.json" if args.judge == "claude" else "trigger-results.json")
-    )
-
-    spec = json.loads(QUERIES.read_text())
+    if args.overwrite and not args.out:
+        ap.error("--overwrite requires --out")
+    started = datetime.now(timezone.utc)
+    runs = ROOT / "eval/runs"
+    out = args.out or runs / f"{args.judge}-{started:%Y%m%dT%H%M%S%fZ}.json"
+    if out.is_symlink() or out.suffix != ".json":
+        ap.error("Choose a regular JSON result path")
+    target = out.resolve()
+    if (target.is_relative_to((ROOT / "eval").resolve()) and target.exists()
+            and not target.is_relative_to(runs.resolve())):
+        ap.error("Existing evaluation fixtures and archived results are protected. Choose a new output.")
+    if out.exists() and (not args.overwrite or not out.is_file()):
+        ap.error(f"Output exists: {out}. Use a new path or --overwrite for a previous run.")
+    if out.exists():
+        try:
+            previous = json.loads(out.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            ap.error("Cannot verify previous result file")
+        if not isinstance(previous, list) or any(
+            not isinstance(row, dict) or "verdict" not in row or "id" not in row for row in previous
+        ):
+            ap.error("--overwrite is only for previous trigger results")
+    if args.out is None:
+        runs.mkdir(exist_ok=True)
+    if not out.parent.is_dir():
+        ap.error(f"Missing output directory: {out.parent}")
+    query_bytes = QUERIES.read_bytes()
+    spec = json.loads(query_bytes)
     try:
         skills = load_skills()
     except (OSError, ValueError) as exc:
@@ -194,55 +239,56 @@ def main() -> int:
         for item in spec[kind]:
             jobs.append((kind, item))
 
-    results = []
-    workers = 4
-    print(f"Running {len(jobs)} queries with {workers} workers, judge={args.judge}…", flush=True)
+    if not jobs:
+        ap.error("Empty query suite")
+    run = {
+        "started_utc": started.isoformat(), "model_version": args.model_version,
+        "revision": revision(), "planned": len(jobs),
+        "queries_sha256": hashlib.sha256(query_bytes).hexdigest(),
+        "catalog_sha256": hashlib.sha256(skills.encode()).hexdigest(),
+        "runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+    }
+    print(f"Checking {args.judge} with the first of {len(jobs)} cases…", flush=True)
 
     def run_one(pair):
         kind, item = pair
-        raw, picked = ask(skills, item["query"], args.judge)
-        row = score_item(kind, item, picked)
-        row["judge"] = args.judge
-        row["raw"] = raw.strip()[:400]
+        try:
+            raw, picked = ask(skills, item["query"], args.judge)
+            row = score_item(kind, item, picked)
+            row["raw"] = raw.strip()[:400]
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            # Never include subprocess arguments, output or environment in errors.
+            if isinstance(exc, subprocess.CalledProcessError):
+                note = f"Judge exited with status {exc.returncode}"
+            elif isinstance(exc, subprocess.TimeoutExpired):
+                note = "Judge timed out"
+            elif isinstance(exc, FileNotFoundError):
+                note = "Judge executable unavailable"
+            else:
+                note = "Invalid judge reply" if isinstance(exc, ValueError) else type(exc).__name__
+            row = score_item(kind, item, [])
+            row.update(verdict="error", note=note, raw="")
+        row.update(judge=args.judge, run=run)
+        print(f"{row['id']} {row['verdict']}: {row['picked'] or ['NONE']}", flush=True)
         return row
 
-    with ThreadPoolExecutor(max_workers=workers) as ex:
-        futs = {ex.submit(run_one, j): j for j in jobs}
-        done = 0
-        for fut in as_completed(futs):
-            kind, item = futs[fut]
-            try:
-                row = fut.result()
-            except Exception as e:
-                # Subprocess exceptions include command arguments and may include
-                # credentials in stderr. Persist only the failure class and status.
-                if isinstance(e, subprocess.CalledProcessError):
-                    note = f"Judge exited with status {e.returncode}"
-                elif isinstance(e, subprocess.TimeoutExpired):
-                    note = "Judge timed out"
-                else:
-                    note = str(e)
-                row = {
-                    "id": item["id"],
-                    "kind": kind,
-                    "query": item["query"],
-                    "expect": item.get("expect") or [],
-                    "picked": [],
-                    "judge": args.judge,
-                    "verdict": "error",
-                    "note": note,
-                    "raw": "",
-                }
-            results.append(row)
-            done += 1
-            print(
-                f"[{done}/{len(jobs)}] {row['id']} {row['verdict']}: "
-                f"{row['picked'] or ['NONE']}  (expect {row['expect'] or ['NONE']})",
-                flush=True,
-            )
-
+    # A wrong but well-formed first answer is a scoring failure, not an outage.
+    results = [run_one(jobs[0])]
+    if results[0]["verdict"] == "error":
+        print("Judge probe failed. Remaining cases were not run.", file=sys.stderr)
+    else:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results.extend(pool.map(run_one, jobs[1:]))
     results.sort(key=lambda r: r["id"])
-    out.write_text(json.dumps(results, indent=2) + "\n")
+    run["completed"] = len(results)
+    if out.exists() and any(r["verdict"] == "error" for r in results):
+        print("Judge error. Preserved existing output.", file=sys.stderr)
+        return 1
+    try:
+        publish(out, results, args.overwrite)
+    except OSError as exc:
+        print(f"Unable to write {out}: {exc}", file=sys.stderr)
+        return 1
 
     by = {}
     for r in results:
@@ -272,6 +318,8 @@ def main() -> int:
         for r in fails:
             print(f"{r['id']} expect={r['expect'] or ['NONE']} got={r['picked'] or ['NONE']}")
             print(f"  {r['query']}")
+            if r["verdict"] == "error":
+                print(f"  {r['note']}")
     print(f"\nWrote {out}")
     return 1 if fails else 0
 

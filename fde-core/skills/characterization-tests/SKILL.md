@@ -90,13 +90,13 @@ Where a coverage tool is available, use it to confirm your tests actually reach 
 
 **Do not skip this.** A characterization test that passes regardless of behavior is worse than none — it produces confidence with no basis.
 
-Mutate the code under test deliberately: invert a condition, change a constant, return early. Confirm the test goes red. Revert.
+When authorized, use a disposable local copy containing the exact starting changes. Invert a condition or change a constant and confirm the intended assertion fails. Discard the mutation and confirm the original test passes again. Preserve all existing user edits. If isolation or authorization is missing, record an unverified mutation check.
 
 If it stays green, the test isn't reaching the behavior you think it is, and the seam or the input set is wrong.
 
 ### 6. Commit them separately, before the change
 
-Their own commit or PR, ahead of the behavior change. Three reasons: the reviewer can see the safety net exists before reviewing the risky part; the tests are demonstrably passing against unmodified code; and if the change is abandoned, the tests remain as a contribution.
+Keep the tests in a separate diff ahead of the behavior change. Commit or open a PR only when authorized. Three reasons: the reviewer can see the safety net exists before reviewing the risky part; the tests are demonstrably passing against unmodified code; and if the change is abandoned, the tests remain as a contribution.
 
 `git bisect` also stays useful, which whoever debugs this in a year will appreciate.
 

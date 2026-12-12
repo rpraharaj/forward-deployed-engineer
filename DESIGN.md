@@ -1,6 +1,6 @@
 # FDE Skill Portfolio — Design
 
-**Status:** 50 skills built across seven packs. The seven Wave 5 additions are experimental; validation and its limits are recorded in [VALIDATION.md](VALIDATION.md).
+**Status:** 65 skills built across eight packs. The 22 Wave 5 and Wave 6 additions are experimental; validation and its limits are recorded in [VALIDATION.md](VALIDATION.md).
 **Scope:** A portfolio of portable agent skills and playbooks for an engineer entering an unfamiliar organization: discover the right problem, deliver a safe system, support adoption, measure outcomes, and carry permitted field lessons into shared products.
 **How to use what's built:** [USAGE.md](USAGE.md) · **Cold-start test results:** [VALIDATION.md](VALIDATION.md)
 
@@ -295,6 +295,14 @@ The earlier portfolio concentrated on delivering a change once an engagement exi
 
 These additions have narrow boundaries: tracing code remains `trace-the-flow`; specifying a chosen change remains `requirements-to-spec`; choosing an implementation remains `solution-design`; technical measurement remains `nfr-validation`; operator capability transfer remains `enablement-handoff`. A clear small engineering task does not need a new business-analysis chain. Product material remains constrained by confidentiality and reuse permissions. AI evaluation supplies evidence without replacing formal review or authorizing live tool effects.
 
+### 5.14 Wave 6 — customer delivery and reuse
+
+The [Wave 6 catalog](USAGE.md#wave-6) adds 15 optional procedures. Each has a distinct decision or engineering output. The workshop resolves cross-team differences, the prototype tests a bounded question in running code, the demo seeks a customer decision, and the transition assessment identifies work before a pilot.
+
+For AI, separate task allocation, document retrieval, prompt changes, orchestration, reviewer operations and case-level failure diagnosis from a whole-system evaluation. Data fitness concerns one intended use. Semantic modeling defines the entities and measurements. The product procedures separate a shared asset, a variation decision and a subsequent site rollout.
+
+The [trial record](VALIDATION.md#run-19--wave-6-procedure-trials) describes one synthetic comparison per procedure. All remain experimental.
+
 ## 6. Shared infrastructure
 
 ### 6.1 The `.fde/` workspace
@@ -335,7 +343,7 @@ Skills read each other's artifacts rather than re-deriving context. `feasibility
 | **Integration** | recon *(both sides)* → contract discovery → integration-adapter → blast-radius → verify → release |
 | **Migration / replatform** | recon → data-archaeology → solution-design → **cutover-plan** → refactor-seams → dual-run → cutover → post-deploy-watch |
 | **Rescue / stabilization** | incident-triage → recon → ci-forensics → verification-plan → stabilize → delivery-plan *(replan honestly)* |
-| **Assessment only** | recon → feasibility → blast-radius → stakeholder-brief *(no code change)* |
+| **Assessment only** | recon → requirements → feasibility → blast-radius → stakeholder-brief *(no code change)* |
 | **Version / EOL upgrade** | recon → dependency-upgrade → blast-radius → characterization → incremental cutover → verify |
 | **Data / analytics** | recon → data-archaeology → data-pipeline-work → test-data-strategy → reconciliation → release |
 | **COTS / package implementation** | recon *(of the platform and its config)* → requirements → cots-configuration → change-control → cutover |
@@ -345,6 +353,8 @@ Skills read each other's artifacts rather than re-deriving context. `feasibility
 | **Open problem / opportunity selection** | workflow-discovery → use-case-selection → outcome-measurement *(baseline)* → requirements → feasibility |
 | **AI workflow / agent delivery** | requirements → feasibility → design → ai-evaluation *(plan)* → agent-action-safety *(policy, if actions)* → build → action-boundary tests → ai-evaluation *(candidate)* → verify → release; requires fde-ai |
 | **Field lessons for a shared product** | permitted deployment evidence → field-to-product *(fde-product)* → product-owner decision |
+| **Customer prototype** | discovery-workshop (if needed) → rapid-prototype → customer-demo → prototype-to-production (fde-engage) → ordinary delivery if approved |
+| **Repeat deployment** | deployment-replication → customization-boundary for local variations (fde-product) → fresh target verification and sign-off |
 
 The archetype is recorded in `00-engagement.md` and revisited when the engagement changes shape — which it usually does, most often from "enhancement" to "rescue."
 
@@ -402,19 +412,24 @@ Wave 4 follows the original spine: these fire on specific engagement types, and 
 
 Wave 5 is built and experimental. Use bounded synthetic trials and baseline comparisons before claiming effectiveness or broadening a description to attract more requests.
 
+**Wave 6 — AI engineering, customer engagement, product reuse and data (15)**
+
+See [Wave 6](#514-wave-6--customer-delivery-and-reuse) and entries 51–65 in the appendix.
+
 ### 9.1 A constraint the count creates
 
-Fifty skill names and descriptions can consume context **every session**, whether or not they fire. A portfolio this size spends real context budget continuously — which is exactly the resource `context-strategy` exists to protect.
+Sixty-five skill names and descriptions can consume context **every session**, whether or not they fire. A portfolio this size spends real context budget continuously — which is exactly the resource `context-strategy` exists to protect.
 
 That argues for splitting distribution rather than trimming content:
 
-- **`fde-core`** — 34 skills, including the four general Wave 5 additions. Always installed; the new skills remain conditionally triggered rather than mandatory stages for every change.
-- **`fde-data`** — `data-pipeline-work`, `data-archaeology`, `db-change-management`
+- **`fde-core`** — 34 skills, including the four general Wave 5 additions. Default installation. The starter profile selects eight assessment procedures.
+- **`fde-data`** — `data-pipeline-work`, `data-archaeology`, `db-change-management`, `data-readiness`, `semantic-modeling`
 - **`fde-migration`** — `cutover-plan`, `decommission-plan`, `dependency-upgrade`, `refactor-seams`
 - **`fde-platform`** — `cots-configuration`, `integration-adapter`, `contract-design`
 - **`fde-operate`** — `observability-gap`, `ci-forensics`, `post-deploy-watch`
-- **`fde-product`** — `field-to-product`; optional for shared-product/vendor FDE work
-- **`fde-ai`** — `ai-evaluation`, `agent-action-safety`; optional for delivered model-driven workflows
+- **`fde-product`** — `field-to-product`, `reusable-pattern-extraction`, `customization-boundary`, `deployment-replication`
+- **`fde-ai`** — `ai-evaluation`, `agent-action-safety`, `ai-workflow-design`, `rag-engineering`, `prompt-engineering`, `agent-design`, `human-in-the-loop`, `ai-failure-analysis`
+- **`fde-engage`** — `discovery-workshop`, `rapid-prototype`, `customer-demo`, `prototype-to-production`
 
 The FDE installs core plus whichever pack matches the archetype `fde-orient` identified. `fde-orient` names the pack in the charter and must not sequence a pack skill that is not installed.
 
@@ -434,7 +449,7 @@ Not everything an FDE does deserves its own skill. These were considered and fol
 | Accessibility, internationalization, license/SBOM compliance | `nfr-baseline` |
 | Capacity planning, disaster recovery and BCP validation | `nfr-validation` |
 | Technical debt assessment | `feasibility-probe` — it's the same grounding procedure with a different output framing |
-| Proof-of-concept and spike work | `feasibility-probe`, timeboxed variant |
+| Timeboxed assessment without a build | `feasibility-probe`. Use `rapid-prototype` (fde-engage) for an executable experiment |
 | RAID logs and status reporting cadence | `stakeholder-brief` |
 | Third-party and vendor coordination | `delivery-plan` |
 | Performance tuning (as opposed to measurement) | `nfr-validation` |
@@ -479,19 +494,19 @@ Skills with procedural outputs are testable, so we should test them rather than 
 
 Settled in the skills; left here so we do not re-open them casually.
 
-1. **Workspace location** — decided: resolve `FDE_WORKSPACE` → charter Location → `.fde/` → sibling `../<repo>-fde/` → ask. Recorded in `fde-orient` and `workspace-conventions.md`.
+1. **Workspace location** — decided: use explicit `FDE_WORKSPACE` or check only `.fde/` and the exact sibling `../<repo>-fde/`. Ask on ambiguity and verify charter identity and Location. Recorded in `fde-orient` and `workspace-conventions.md`.
 2. **Artifact format** — markdown in the workspace is the default. Paste-friendly templates; no Confluence exporter in v1.
 3. **Tooling floor** — filesystem + git + shell. Host CLIs (`gh`, `glab`) are optional accelerators with a filesystem fallback.
 4. **Network** — assume offline / internal-registry by default (`enterprise-constraints.md`).
-5. **Distribution** — canonical `SKILL.md` folders remain in seven packs. `scripts/install-skills.py` copies selected packs and `_shared` resources into a host's skill directory. Claude Code marketplace/plugin manifests remain an optional integration. See [integration routes](docs/integrations.md).
+5. **Distribution** — canonical `SKILL.md` folders remain in eight packs. `scripts/install-skills.py` copies selected packs and `_shared` resources into a host's skill directory. Claude Code marketplace/plugin manifests remain an optional integration. See [integration routes](docs/integrations.md).
 6. **Working memory** — preserve existing project instructions and the designated working guide. If none exists, use `<workspace>/repo-guide.md`; record its path and read it explicitly across agents. See `agent-context.md`.
-7. **Naming prefix** — directory names are the skill names. Only the entry point is `fde-orient`. Collision risk is accepted in exchange for shorter invocations.
+7. **Naming prefix** — directory names are the skill names. Only the entry point is `fde-orient`. The local installer warns on personal name collisions and offers an opt-in `--namespace` prefix for the installed copy.
 
 ---
 
 ## Appendix — catalog at a glance
 
-Fifty skills. Entries marked **†** were added by the §5.11 gap analysis; entries 44–50 are experimental Wave 5 additions (§5.13).
+Sixty-five skills. Entries marked **†** were added by the §5.11 gap analysis; entries 44–50 are experimental Wave 5 additions (§5.13). Entries 51–65 are the experimental Wave 6 additions.
 
 | # | Skill | Phase | Wave | Pack |
 |---|---|---|---|---|
@@ -545,3 +560,18 @@ Fifty skills. Entries marked **†** were added by the §5.11 gap analysis; entr
 | 48 | `field-to-product` | Cross-cutting | 5 | product |
 | 49 | `ai-evaluation` | Verify | 5 | ai |
 | 50 | `agent-action-safety` | Design / Verify | 5 | ai |
+| 51 | `ai-workflow-design` | Design | 6 | ai |
+| 52 | `rag-engineering` | Build | 6 | ai |
+| 53 | `prompt-engineering` | Build | 6 | ai |
+| 54 | `agent-design` | Design | 6 | ai |
+| 55 | `human-in-the-loop` | Design | 6 | ai |
+| 56 | `ai-failure-analysis` | Sustain | 6 | ai |
+| 57 | `discovery-workshop` | Frame | 6 | engage |
+| 58 | `rapid-prototype` | Build | 6 | engage |
+| 59 | `customer-demo` | Frame | 6 | engage |
+| 60 | `prototype-to-production` | Frame | 6 | engage |
+| 61 | `reusable-pattern-extraction` | Build | 6 | product |
+| 62 | `customization-boundary` | Design | 6 | product |
+| 63 | `deployment-replication` | Ship | 6 | product |
+| 64 | `data-readiness` | Frame | 6 | data |
+| 65 | `semantic-modeling` | Understand | 6 | data |

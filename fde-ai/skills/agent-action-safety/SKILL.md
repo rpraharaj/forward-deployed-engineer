@@ -17,7 +17,7 @@ Use core `security-compliance-check` for broader data handling and the organizat
 
 ## Prerequisites
 
-Resolve `<workspace>` first: use `FDE_WORKSPACE` if set; report an unavailable explicit path instead of falling back. Otherwise read the charter Location (look in `.fde/` and `../*-fde/`), then an existing `.fde/` or `../<repo>-fde/`. If none exists, use core `fde-orient`. Use the header in the output template below. Keep credentials and restricted customer material out of this artifact; retain only permitted synthetic examples or sanitized evidence references. Preserve prior evidence and unrelated sections when updating. These conventions are included here so this pack can be used without the core pack installed.
+Use `FDE_WORKSPACE` if set. Stop if unavailable. Otherwise check only the repository root's `.fde/` and exact `../<repo-name>-fde/`. If both exist, ask before reading. Verify charter Repository and Location before use and confirm any mismatch. If neither exists, use core `fde-orient` or request an agreed workspace if core is absent. Use the header in the output template below. Keep credentials and restricted customer material out of this artifact; retain only permitted synthetic examples or sanitized evidence references. Preserve prior evidence and unrelated sections when updating. These conventions are included here so this pack can be used without the core pack installed.
 
 - Intended tasks, users/principals, available tools, and their actual permissions
 - Applicable policy, required approvals, and the person authorized to define each boundary

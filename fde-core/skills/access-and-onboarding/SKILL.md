@@ -91,7 +91,7 @@ Chained prerequisites are what turn a three-day wait into three weeks. Look for 
 
 Request long-lead items **first**, even when you won't need them for weeks. A production database grant needing two approvals and a compliance training module should be in flight on day one, not the day before you need it.
 
-Order the register by `lead time` descending, and submit in that order.
+Order draft requests by descending lead time. Submit only through the approved route with explicit authorization for the action and recipients.
 
 ### 4. Find the workaround for anything blocked
 
@@ -165,7 +165,7 @@ Write to `<workspace>/00b-access.md`:
 
 ## Common traps
 
-**Requesting access serially.** The single most costly habit. Enumerate everything up front, submit in parallel, ordered by lead time.
+**Requesting access serially.** The single most costly habit. Enumerate everything up front, prepare independent requests in parallel, ordered by lead time.
 
 **Requesting more privilege than you need.** Slows approvals, and a security reviewer who sees an unjustified prod-write request treats everything else you ask for with more suspicion.
 
