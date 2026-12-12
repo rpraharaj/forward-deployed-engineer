@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-12)
 
 - Added [guided setup and read-only checks](docs/agent-setup.md), skill search and a no-copy route for customer projects.
 - Added [three offline exercises](examples/README.md), [ten engagement playbooks](playbooks/README.md), onboarding guides, handover and decision templates.
