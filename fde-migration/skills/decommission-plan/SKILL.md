@@ -1,193 +1,151 @@
 ---
 name: decommission-plan
-description: Turn a system off safely - proving there are no remaining consumers, which is much harder than it sounds, then data retention and archival obligations, a staged darkening sequence, and how long to keep the ability to reverse. Use when a system is being retired, after a migration leaves the old system idle, when someone asks whether something can be switched off, or when a service appears unused. Consumer discovery is the whole job; the switching off is trivial by comparison.
+description: "Retire a legacy system or database safely through multi-method consumer discovery, full business-cycle coverage, KMS-backed archival, vendor cancellation windows, dangling-DNS cleanup, IaC/DR resurrection guards, and staged darkening. Use when shutting down a retired platform, turning off an idle system, or cutting audit scope. Not for live switchovers (cutover-plan), deleting code in a live repo (safe-change), or EOL upgrades (dependency-upgrade)."
 ---
 
 # Decommission plan
 
-Proving nothing needs it, then turning it off.
+Proving nothing still depends on a system, preserving legal obligations, and shutting it down so it stays down.
 
 ## Why this exists
 
-Decommissioning is common, genuinely hard, and almost never planned properly. Systems get left running for years after their replacement ships because nobody was willing to say it was safe to stop them — which is a rational position, since the evidence to say so was never gathered.
+Turning a server off takes sixty seconds. Proving you will not break an annual regulatory extract, violate a 7-year retention law, trigger a subdomain takeover, miss a 90-day SaaS auto-renewal deadline, destroy the KMS key needed to read an encrypted archive, or watch Terraform silently resurrect the host next week is the actual work. Systems linger idle for years because nobody gathered multi-signal evidence across a full business cycle and staged darkening while reversal was still instant.
 
-The difficulty is entirely in one place: **proving there are no remaining consumers.** Turning something off takes a minute. Knowing you can is the work, and it's hard because absence of evidence is not evidence of absence. A quarterly report, an annual regulatory extract, or a partner integration used twice a year will not appear in a week of traffic logs.
+## When this applies / when it doesn't
 
-The second reason this matters: leaving systems running has real costs — licences, infrastructure, patching obligations, audit scope, and the ongoing confusion of two systems where one is authoritative. Nobody attributes those costs to the decommission that didn't happen.
-
-## When this applies
-
-- A system is being retired
-- After a migration leaves the old system idle
-- "Can we switch this off?"
-- A service appears unused
-- Cost or audit-scope reduction
-
-## When it doesn't
-
-- The replacement isn't live and proven yet — finish `cutover-plan` first
-- Deleting code rather than retiring a running system — that's `safe-change` plus `git-archaeology`
-- You're being asked to prove something is unused with no authority to act — that's an assessment
+- **Applies:** Retiring a legacy application, database, or vendor platform; shutting down an old system after `cutover-plan`; evaluating "can we turn this off?"; reducing license, patching, or compliance audit scope.
+- **Doesn't apply:** Moving live traffic to a replacement (`cutover-plan` first); removing dead code inside an actively running repository (`safe-change` + `git-archaeology` if `fde-core` is installed); upgrading a runtime/library in place (`dependency-upgrade`).
 
 ## Prerequisites
 
-Use `FDE_WORKSPACE` if set. Stop if unavailable. Otherwise check only the repository root's `.fde/` and exact `../<repo-name>-fde/`. If both exist, ask before reading. Verify charter Repository and Location before use and confirm any mismatch. If neither exists, use core `fde-orient` or request an agreed workspace if core is absent; do not create a second workspace. All artifact paths below use that location. Follow core workspace conventions for headers; preserve existing sections when appending.
-
-- `<workspace>/02-system-map.md` and `<workspace>/02b-ownership.md`
-- `<workspace>/runbooks/cutover-*.md` if this follows a migration
-- Access to logs, monitoring, and network data covering **at least a full business cycle**
+- **Workspace & OKF v0.3 conventions:** Use `FDE_WORKSPACE` if set (stop if unavailable). Otherwise check only `.fde/` at the repo root and exact sibling `../<repo-name>-fde/`; ask if both exist, verify charter Repository/Location, or agree a workspace (via `fde-orient` if `fde-core` is installed). Write valid OKF v0.3 YAML frontmatter (`type: Runbook`, `title`, `description`, `tags`, `status` including `deprecated` + `superseded_by` when replacing, `generated`, `sources`, `x-fde-engagement`, `x-fde-source-revision`, `x-fde-confidence`, `x-fde-owner`, `x-fde-skill`), preserving unknown `x-*` keys and other skills' sections. Tag claims inline with `[confirmed]`/`[inferred]`/`[unverified]` and `[^src]` footnotes — **human recollection is `[inferred]`, never `[confirmed]`, unless backed by a written policy or command output**. Keep personal emails and credentials out of artifacts (use `team:<role>` and `human:<approved-reviewer-id>`). Prepare drafts by default; never revoke DNS, stop production hosts, or delete data without explicit written authorization at each stage gate.
+- **Inputs:** `<workspace>/02-system-map.md`, `<workspace>/02b-ownership.md` *(if `fde-core` is installed)*, `<workspace>/runbooks/cutover-*.md` *(if post-migration)*, and access to logs, network flows, DB sessions, IAM/service accounts, IaC repos, and vendor contract dates.
 
 ## Procedure
 
-### 1. Establish what "off" means
+### 1. Discover consumers across independent evidence layers
 
-Several distinct states, and conflating them causes most of the confusion:
+No single telemetry source sees every caller. Combine **all** applicable layers:
+1. **Traffic & LB/API gateway logs** (blind beyond retention window).
+2. **Network flow logs / VPC connections** (catches non-HTTP / direct TCP callers).
+3. **Database sessions & replication slots** (catches BI tools, scripts, CDC readers).
+4. **Org-wide code & config search** (hostnames, queue names, bucket names, DB strings — catches dormant repos).
+5. **Issued IAM roles, service accounts, and API keys** (an active credential is a latent caller).
+6. **Broad announcement with a hard date** (consistently surfaces quarterly/annual finance or regulatory extracts no technical scan found).
 
-| State | Meaning | Reversible |
-|---|---|---|
-| **Read-only** | Still serves reads, accepts no writes | Trivially |
-| **Dark** | Running, no traffic routed | Trivially |
-| **Stopped** | Not running, data intact | Minutes to hours |
-| **Deprovisioned** | Infrastructure released, data archived | Days, if archived properly |
-| **Deleted** | Data gone | **Never** |
+### 2. Account for full business-cycle blind spots
 
-Decommissioning is a **sequence through these**, not a single event. Each step is cheap to reverse until the last, and staging through them is what makes the whole thing safe.
+A week of zero traffic proves nothing about monthly close, quarterly board reports, or annual tax/regulatory pulls. State the **exact observed window** (e.g., 90 days), explicitly tag unobserved cycles (`Annual processes [unverified]`), and match the **Dark** wait period to cover unobserved cycles — or record an explicit risk acceptance from the business owner.
 
-### 2. Discover consumers by multiple independent methods
+### 3. Resolve retention, legal hold vs GDPR erasure, and KMS archive keys
 
-The core of the skill. **No single method is sufficient**, and using only one is how decommissions break things.
+Data outlives the application. Before stopping or deprovisioning:
+- **Written retention policy:** Cite the actual policy document (`[confirmed: policy:...]`) — never rely on verbal memory alone — and confirm whether data must be *queryable* (Parquet/SQL export) rather than a raw unreadable DB dump.
+- **Legal hold vs GDPR/CCPA erasure conflicts:** Check with Legal whether active litigation holds block deletion, and document how statutory erasure requests apply to immutable cold archives (crypto-shredding or tombstoned archive index).
+- **KMS / encryption key retention:** Never delete the KMS/CMK key encrypting retained archives when tearing down app infrastructure. Either retain the key with restricted decrypt-only policy for the full retention duration or re-encrypt the archive under a dedicated `archive-kms` key and **restore-test the archive before deprovisioning**.
 
-- **Traffic logs** — access logs, load balancer logs, API gateway metrics. Necessary, and blind to anything less frequent than your retention window.
-- **Network connections** — who actually connects. Catches consumers that make no application-level requests.
-- **Database sessions** — who queries the database directly. Reporting tools and ops scripts live here, and they appear in no application log.
-- **Code search** — org-wide search for the hostname, service name, queue name, table name, or client library.
-- **Configuration** — the URL or credentials appearing in other systems' config, which reveals consumers not currently active
-- **Credentials and accounts** — service accounts and API keys issued for it. An issued, unrevoked credential is a consumer who might return.
-- **Asking** — announce the intent to decommission widely, with a date. The most effective method by a distance, and the one that surfaces the annual regulatory extract.
+### 4. Capture vendor notice windows, DNS hygiene, and IaC/DR resurrection guards
 
-That last one is worth emphasizing: a broad announcement with a deadline reliably produces consumers no technical method found. People respond when their thing is about to break.
+- **60–90 day vendor contract auto-renewal notice windows:** Pull exact SaaS, hosting, support, and third-party license renewal dates and notice deadlines immediately so decommission stops billing instead of auto-renewing for another year.
+- **Dangling DNS CNAME & subdomain-takeover cleanup:** Delete DNS `CNAME`/`A`/`ALIAS` records, CDN origins, and TLS certificates **before or atomically with** releasing cloud IPs, load balancers, or object buckets so attackers cannot claim abandoned endpoints.
+- **IaC, Terraform, and DR resurrection prevention:** Remove the retired stack from Terraform/CloudFormation/Helm/ArgoCD manifests, autoscaling policies, backup/DR failover runbooks, monitoring alerts, and CMDB so automated reconciliation or a DR test does not silently re-create it.
 
-### 3. Observe across a full business cycle
+### 5. Stage darkening with instrumented waits and explicit gates
 
-The trap that catches technically careful people.
+Step sequentially through **Announce → Read-Only → Dark → Stopped → Archive & Restore-Test → Deprovision (DNS/IAM/IaC/Vendor) → Delete (post-retention)** — ensuring every stage date and wait duration is mathematically consistent. Instrument rejected writes at Read-Only and attempted connections while Dark to alert loudly rather than letting retrying batch jobs fail silently. Keep a written notification & sign-off log.
 
-Weekly, monthly, quarterly, and annual processes will not appear in a week of logs. A regulatory extract that runs each January, a quarterly board report, an annual audit pull — each is a consumer, each is invisible in short observation, and each is exactly the kind of thing whose failure is a serious incident.
-
-**Observe for at least a full cycle**, and where you can't, say so explicitly and account for it in the darkening period. If the system has been running for years and you have four weeks of logs, your evidence covers four weeks.
-
-### 4. Deal with data retention before turning anything off
-
-Data usually outlives the system holding it, and the obligations are rarely the system owner's to waive.
-
-Establish: what must be retained, for how long, under what obligation, and in what form. Retention is frequently a legal or regulatory requirement with a defined period — and it may require the data be *retrievable*, not merely stored, which is a much stronger requirement and changes the archive format.
-
-Also ask who might need to *query* it. An archive nobody can read satisfies a retention clause and fails the actual need. Where the data will be needed for investigation, a queryable export beats a database dump.
-
-**Archive and verify the archive before deprovisioning.** A backup nobody has restored is not an archive.
-
-### 5. Darken in stages, with a wait at each
-
-The sequence that makes this safe. Each stage is cheap to reverse, and the waiting is the point:
-
-1. **Announce** — with a date, widely, to a list you've deliberately over-broadened
-2. **Read-only** — stop accepting writes. Wait. Write failures surface consumers immediately and loudly.
-3. **Dark** — stop routing traffic, keep it running. Wait. This is the highest-value stage: anything that breaks does so while recovery is instant.
-4. **Stopped** — shut it down, data intact. Wait longer than you think.
-5. **Archive and verify** — export, confirm the export is readable and complete
-6. **Deprovision** — release infrastructure
-7. **Delete** — only after the retention period, and only deliberately
-
-Make the waits real. A week at "dark" catches weekly jobs; a full quarter catches quarterly ones. The tension between cost pressure and observation period is genuine — state it explicitly rather than quietly shortening the wait.
-
-**Keep the ability to reverse for as long as it's cheap.** A stopped VM costs almost nothing; an unrecoverable deletion is unbounded risk. There is rarely a good reason to hurry past stage 4.
-
-### 6. Instrument the darkening
-
-Don't rely on someone complaining. Before darkening, ensure a failed access is *visible*: log rejected connections at read-only, alert on attempted access while dark.
-
-A consumer that fails silently and retries — a batch job that logs an error nobody reads — will not complain until something else breaks weeks later, by which point the connection to your decommission is lost.
-
-### 7. Record who agreed and when
-
-Decommissioning is a decision with consequences, and one where "nobody objected" is doing a lot of work. Record who was notified, when, what they said, and who authorized each stage.
-
-Not defensively — because when someone appears in month three saying they needed it, the useful question is which notification they missed and whether the list was wrong. That's a fixable process problem, and it's only answerable if you kept the record.
+**Stop** when all consumers are migrated or resolved, retention/KMS/legal-hold/vendor/DNS/IaC controls are documented, and a mathematically consistent staged darkening schedule with named gate owners is ready — or unresolved blockers are logged `[unverified]`.
 
 ## Output
 
 Write to `<workspace>/runbooks/decommission-<system>.md`:
 
 ```markdown
-# Decommission — <system>
+---
+type: Runbook
+title: "Decommission Plan — Legacy Billing v1 (Synthetic Example)"
+description: "Multi-signal consumer discovery, 12-month staged darkening, verified KMS-backed archive, DNS/IaC cleanup, and vendor notice dates."
+tags: [decommission-plan, retirement, retention, dns-cleanup, runbook]
+status: draft
+generated:
+  by: fde-skills/decommission-plan
+  at: "2026-04-10T17:00:00Z"
+sources:
+  - id: retention-policy
+    resource: "policy:RET-2024-FIN §3.2"
+    title: "Corporate Financial Records Retention Policy (7 years)"
+  - id: telemetry-audit
+    resource: "ops:audit-legacy-billing-2026-03-10"
+    title: "90d LB/VPC/DB/IAM consumer discovery export"
+x-fde-engagement: acme-billing-modernization
+x-fde-source-revision: acme/infra-terraform@d4e5f6a
+x-fde-confidence: "90d telemetry & written 7y retention policy [confirmed]; annual regulatory extract & unknown host 10.24.8.14 [unverified]."
+x-fde-owner: "team:platform-ops"
+x-fde-skill: decommission-plan
+---
 
-**Engagement:** <name> · **Author:** FDE · **Date:** <YYYY-MM-DD>
-**Replaced by:** <system>, live since <date> · **Decision owner:** <name>
-**Status:** draft
-**Source revision:** <repo>@<short SHA>, or "no repository yet"
-**Confidence:** <what is confirmed, inferred, or unverified>
+# Decommission plan — Legacy Billing v1
 
-## Consumer discovery
-| Method | Coverage | Found | Confidence |
+## Executive verdict
+Legacy Billing v1 (replaced by Cloud Billing on 2026-02-15) cannot enter Read-Only yet because **two blockers remain**: an unmigrated quarterly Finance extract surfaced by announcement and an unresolved TCP caller (`10.24.8.14`) `[confirmed]`[^telemetry-audit]. Once resolved, a consistent 12-month Dark period (`2026-05-01` → `2027-05-01`) covers unobserved annual jobs while preserving the 90-day vendor cancellation window and a verified, dedicated-KMS 7-year archive (`Delete: 2034-07-01`).
+
+```mermaid
+stateDiagram-v2
+  [*] --> Announced: 2026-03-01 (4w)
+  Announced --> ReadOnly: 2026-04-01 (4w, blockers cleared)
+  ReadOnly --> Dark: 2026-05-01 (12m full annual cycle)
+  Dark --> Stopped: 2027-05-01 (30d soak)
+  Stopped --> Archived: 2027-06-01 (KMS re-encrypt + restore test)
+  Archived --> Deprovisioned: 2027-07-01 (DNS/IaC/DR/Vendor closed)
+  Deprovisioned --> Deleted: 2034-07-01 (7y retention + legal-hold check)
+```
+
+## Consumer discovery & blockers
+| Method | Coverage | Findings | Status |
 |---|---|---|---|
-| Access logs | 90 days | 3 internal services | confirmed |
-| Network connections | 30 days | 3 services + 1 unknown host | **1 unresolved** |
-| DB sessions | 30 days | 2 reporting tools | confirmed |
-| Org code search | full | 4 references, 1 in a dormant repo | confirmed |
-| Config search | full | credentials in 2 other systems | confirmed |
-| Service accounts | full | 6 issued, 4 unused 12m+ | confirmed |
-| **Announcement** | sent 03-01 to 40 people | **2 consumers nobody found** | — |
+| LB / API logs + DB sessions | 90 days | 3 services migrated; 2 BI roles active | `[confirmed]`[^telemetry-audit] |
+| VPC flow logs | 30 days | Unknown caller `10.24.8.14` (port 5432) | **Blocker — unresolved** (`team:netops`) |
+| Org code/config + IAM keys | Full | 4 dormant refs; 6 service accounts (4 idle 12m+) | `[confirmed]`[^telemetry-audit] |
+| Broadcast announcement (40 roles) | Sent 2026-03-01 | **Quarterly Finance extract (unmigrated)** | **Blocker — migrating** (`team:finance-ops`) |
 
-**Business cycle observed:** 90 days. **Annual processes NOT observed** `[unverified]` —
-accounted for by a 12-month dark period before deprovisioning.
+**Cycle caveat:** Only 90 days observed; annual processes are `[unverified]` and covered by the 12-month Dark stage (`2026-05-01` → `2027-05-01`).
 
-## Consumers found
-| Consumer | Owner | Migrated? | Notes |
-|---|---|---|---|
-| `billing-web` | Team B | ✅ 03-10 | |
-| Quarterly finance extract | Finance | ❌ **not migrated** | Surfaced by announcement only |
-| Unknown host 10.x.x.x | ? | — | **unresolved — blocks darkening** |
+## Retention, legal hold, KMS, vendor & cleanup controls
+- **Retention:** 7 years, queryable Parquet export in `s3://acme-fin-archive/billing-v1/` `[confirmed]`[^retention-policy] (confirming verbal guidance `[inferred: per Compliance Lead (team:compliance), 2026-03-12]`).
+- **KMS & restore test:** Re-encrypt under dedicated `alias/fin-archive-7y` (app KMS key NOT relied upon); restore-test query executed before Stage 6.
+- **Legal hold vs GDPR:** Confirm zero active litigation holds with `team:legal` before Stage 7; GDPR erasure requests recorded in companion tombstone ledger (`archive_erasure_log`).
+- **Vendor contract notice:** Hosting/DB license renews `2027-08-31` with **90-day written notice deadline (`2027-06-01`)** — owner: `team:procurement`.
+- **Dangling DNS & IaC/DR guards:** Delete `legacy-billing.example.com` CNAME & TLS cert *before* releasing ALB/EIP; remove module from `infra-terraform/prod/` and DR failover runbook so automation cannot resurrect it.
 
-## Retention
-**Obligation:** 7 years, retrievable, per <policy> `[confirmed: Compliance, 03-12]`
-**Form:** queryable export to <location>, not a raw dump — Finance may need to query it
-**Archive verified:** <date> — restored and spot-checked ✅
-
-## Sequence
-| # | Stage | Date | Wait | Reversal | Gate |
+## Staged darkening schedule (mathematically reconciled)
+| # | Stage | Target Date | Wait / Soak | Reversal | Gate & Instrumentation |
 |---|---|---|---|---|---|
-| 1 | Announce | 03-01 | 4w | — | — |
-| 2 | Read-only | 04-01 | 4w | instant | All known consumers migrated |
-| 3 | Dark | 05-01 | **12m** | instant | No rejected access in 4w |
-| 4 | Stopped | 06-01 | — | ~1h | No access attempts while dark |
-| 5 | Archive + verify | 06-15 | — | — | Archive readable ✅ |
-| 6 | Deprovision | 2027-05 | — | days | 12m dark, full annual cycle passed |
-| 7 | Delete | 2033 | — | **never** | Retention expired |
+| 1 | Announce | 2026-03-01 | 4w | — | Broadcast sent & logged |
+| 2 | Read-only | 2026-04-01 | 4w | Instant | All known consumers + `10.24.8.14` resolved; rejected writes alert `#plat-ops` |
+| 3 | Dark | 2026-05-01 | **12m** | Instant | 0 rejected writes in Stage 2; any connection attempt pages `team:platform-ops` |
+| 4 | Stopped | 2027-05-01 | 30d | ~1h | Full 12m annual cycle elapsed with 0 legitimate hits |
+| 5 | Archive + verify | 2027-06-01 | 30d | ~1d | Parquet exported, dedicated KMS key verified, restore-query passed; **vendor cancel notice sent** |
+| 6 | Deprovision | 2027-07-01 | 7y retention | Archive only | DNS CNAME deleted first; IAM revoked; Terraform/DR modules removed |
+| 7 | Delete | 2034-07-01 | — | **Never** | 7 years post-deprovision elapsed + `team:legal` zero-litigation-hold sign-off |
 
-## Instrumentation
-- Rejected writes logged and alerting to <channel> from stage 2
-- Any connection attempt while dark alerts <name> from stage 3
+## Gaps and unknowns
+- Owner of TCP caller `10.24.8.14` is `[unverified]` — owner: `team:netops` (blocks Stage 2).
+- Confirmation of active litigation holds on 2021–2024 invoices is `[unverified]` — owner: `team:legal`.
 
-## Notification record
-| Date | Who | Response |
-|---|---|---|
+## Related concepts
+- Preceding cutover: [/runbooks/cutover-billing.md](/runbooks/cutover-billing.md) (`cutover-plan`)
+- Ownership map: [/02b-ownership.md](/02b-ownership.md) *(if `fde-core` installed)*
+
+[^retention-policy]: `policy:RET-2024-FIN §3.2`
+[^telemetry-audit]: `ops:audit-legacy-billing-2026-03-10`
 ```
 
 ## Common traps
 
-**One discovery method.** Each is blind to something. Use all of them.
-
-**Observing for a week.** Misses monthly, quarterly, and annual consumers — the ones whose failure is most serious.
-
-**Treating silence as absence.** A batch job that logs an error nobody reads will not complain.
-
-**Not instrumenting the darkening.** You find out from a downstream incident weeks later, with the connection lost.
-
-**Skipping the dark stage.** The highest-value stage — breakage happens while recovery is instant.
-
-**Archiving without verifying.** A backup nobody has restored is not an archive.
-
-**Storing rather than making retrievable.** Satisfies the clause, fails the need.
-
-**Hurrying past "stopped."** A stopped VM costs almost nothing. Deletion is unbounded risk.
-
-**Not recording notifications.** When someone surfaces in month three, you need to know which list was wrong.
+- **Contradictory dates in the darkening table.** Ensure every wait duration adds up accurately from `Announce` through `Delete` (`Stopped` cannot occur 1 month after a `12m` Dark stage).
+- **Marking verbal compliance advice `[confirmed]`.** Cite the written retention policy document; verbal recollection is `[inferred]`.
+- **Releasing cloud endpoints before deleting DNS CNAMEs.** Leaves dangling subdomains vulnerable to takeover.
+- **Deleting the application KMS key needed to decrypt archives.** Turns a compliant 7-year backup into unreadable ciphertext.
+- **Forgetting Terraform/ArgoCD and DR runbooks.** Automation or an annual DR drill silently resurrects the retired system.
+- **Missing 60–90 day SaaS/vendor auto-renewal notice deadlines.** Locks the customer into another full year of licensing fees.
+- **Deleting without checking legal-hold vs GDPR erasure conflicts.** Violating a litigation hold carries severe legal penalties.

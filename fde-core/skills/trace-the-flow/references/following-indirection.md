@@ -1,125 +1,134 @@
 # Following indirection
 
-When a call path disappears. Read the section matching the mechanism you've hit — the symptom usually tells you which one.
+When a call path disappears while running `trace-the-flow`, match the symptom below to locate where control actually goes.
 
-## Diagnosing which mechanism you've hit
+> **Search hygiene:** Prefer `git grep` inside git repositories so `.git`, `node_modules`, `target`, `dist`, and `vendor` are skipped automatically. Fall back to `grep -rn` with `--exclude-dir` only outside git checkouts.
+
+## Diagnosing which mechanism you hit
 
 | Symptom | Likely mechanism |
 |---|---|
-| Call is to an interface with several implementations | DI container, or strategy selection |
-| Call is to an interface with exactly one implementation | DI — just find the implementor |
-| No caller found for a method that clearly runs | Framework callback, reflection, or annotation-driven |
-| Behavior doesn't match the code you're reading | Interception / AOP, or you're reading generated output |
-| Something publishes and nothing appears to consume | Event bus, message broker, or a consumer in another repo |
-| The method body is trivial but behavior is complex | A proxy or decorator wraps it |
-| Grep finds the string but no code path reaches it | Config-driven wiring, or genuinely dead |
+| Call is to an interface with several implementations | DI container, or runtime strategy selection |
+| Call is to an interface with one implementation | DI — resolve the single implementor |
+| No caller found for a method that clearly runs | Framework callback, reflection, gateway/serverless binding, or DB trigger |
+| Behavior doesn't match the code you are reading | Interception / AOP proxy, feature flag, or generated code |
+| Something publishes and nothing appears to consume | Event bus, message broker, CDC/outbox, or consumer in another repo |
+| Grep finds the string but no code path reaches it | Config-driven wiring, JCL/CICS table, or genuinely dead |
 
 ---
 
 ## Dependency injection
 
-The most common cause. The type you can see is an interface; the type that runs is chosen at wiring time.
-
-**Find the implementations first:**
 ```bash
 # Adapt keyword to language: implements / extends / ": Interface" / "impl Trait for"
-grep -rn "implements OrderRepository\|: OrderRepository\|impl OrderRepository for" --include="*.*" .
+git grep -n -E "implements OrderRepository|: OrderRepository|impl OrderRepository for"
 ```
 
-**One implementation:** that's your answer.
-
-**Several:** find the wiring. Look for explicit registration before assuming annotation scanning:
-- Configuration classes and modules — search for the interface name in files named `*Config*`, `*Module*`, `*Registry*`, `*Startup*`
-- Qualifiers, named bindings, or profile/environment conditions on the injection site
-- XML or config-file wiring in older enterprise systems — still very common
-- Conditional registration: "use implementation A when property X is set"
-
-**The profile trap:** the implementation bound in production may differ from the one bound in tests or locally. Check which environment's wiring you're reading. A trace built against test wiring describes a system that doesn't exist in production.
+- **One implementation:** done.
+- **Several:** inspect wiring (`*Config*`, `*Module*`, `*Registry*`, `*Startup*`, qualifiers, XML/YAML bean defs, conditional/profile bindings).
+- **The profile trap:** production wiring often differs from local/test wiring. Confirm which active profile you are tracing.
 
 ## Interfaces with runtime selection
 
-A factory or strategy chooses by a value known only at runtime.
-
 ```bash
-grep -rn "switch\|when (\|match \|if.*type ==\|\.get(type)" --include="*.*" <factory file>
+git grep -n -E "switch|when \(|match |if.*type ==|\.get\(type\)" -- <factory-file>
 ```
 
-Find where the selector value comes from — a config property, a database column, a request field. Then establish which value the flow you're tracing actually carries. Trace the *value*, not just the mechanism, or you've documented the switch without knowing which branch runs.
+Trace **where the selector value comes from** (config, DB column, request header/field) for your concrete scenario — do not stop at listing the switch branches.
 
 ## Events and message buses
 
-**In-process event buses:** publisher and subscriber are decoupled by an event type. Search for the event type name, not the publishing call.
-
 ```bash
-grep -rn "OrderPlaced" --include="*.*" . | grep -v "publish\|emit\|raise"
+# In-process event bus: search the event type name, excluding publishers
+git grep -n "OrderPlaced" | grep -vE "publish|emit|raise"
+
+# Message brokers: match topic/queue name across config & IaC
+git grep -n -E "orders\.placed|ORDERS_TOPIC" -- '*.yml' '*.yaml' '*.properties' '*.tf' '*.json'
 ```
 
-**Message brokers:** the consumer is frequently in another repository or another team's service. Search by the **topic or queue name**, which appears in config on both sides:
+If the consumer lives in another repository, stop honestly and mark `[unverified]` with the topic name and resolution step. Always verify **delivery semantics** (at-least-once vs idempotent consumer).
 
-```bash
-grep -rn "orders\.placed\|ORDERS_TOPIC" --include="*.y*ml" --include="*.properties" --include="*.tf" .
-```
+## Framework callbacks, interception, proxies, and aspects
 
-If the consumer isn't in this repository, that's a legitimate `[unverified]` hop. Record the topic name and what would resolve it — an org-wide search, a service catalogue, or the platform team. Don't guess at consumers.
-
-**Check delivery semantics while you're there.** At-least-once delivery against a non-idempotent consumer is a real defect and one of the more valuable things a trace can surface.
-
-## Framework callbacks and lifecycle hooks
-
-Methods invoked by a framework have no visible caller. If a method clearly runs but nothing calls it, check whether its name or annotation is a framework contract — lifecycle hooks, scheduled methods, request handlers, serialization callbacks, test fixtures.
-
-The framework's own documentation on invocation order matters here: initialization order bugs are common and invisible in the code.
-
-## Interception, proxies, and aspects
-
-Behavior that doesn't match the code you're reading usually means something wraps it. Common wrappers: transactions, caching, retry, security checks, logging, metrics.
-
-Look for: annotations on the method or class that imply behavior, proxy or interceptor registration in configuration, decorator classes wrapping the same interface, middleware chains.
-
-**This matters for tracing because wrapped behavior is invisible at the call site.** A method annotated as transactional starts a transaction that appears nowhere in its body — and if you miss it, your trace puts the transaction boundary in the wrong place, which is exactly the kind of error that causes a bad change later.
+Methods with no direct caller may be framework lifecycle hooks, request filters, or scheduled tasks. Unexpected behavior around a simple method usually means a wrapper (transactional `@Transactional`, retry, caching, auth filter, middleware chain). Confirm where proxies wrap the call — missing an `@Transactional` proxy puts your transaction boundary in the wrong place.
 
 ## Reflection and dynamic dispatch
 
-Names constructed at runtime defeat grep entirely.
+Names constructed at runtime defeat static grep across every language:
 
 ```bash
-grep -rn "Class.forName\|getattr(\|importlib\|Activator.CreateInstance\|method_missing\|eval(" --include="*.*" .
+# JVM / Python / .NET / Ruby / JS
+git grep -n -E "Class\.forName|getattr\(|importlib|Activator\.CreateInstance|method_missing|eval\("
+
+# Go reflection & interface dispatch
+git grep -n -E "reflect\.(ValueOf|TypeOf)|\.MethodByName\(" -- '*.go'
+
+# Rust dynamic downcasting, link-time registries & proc macros
+git grep -n -E "Any::downcast|downcast_ref|inventory::submit!|linkme::distributed_slice|#\[proc_macro" -- '*.rs'
+
+# Elixir dynamic apply, module construction & behaviours
+git grep -n -E "apply\(|Module\.concat|Code\.ensure_loaded|@behaviour[[:space:]]" -- '*.ex' '*.exs'
 ```
 
-Where you find one, the resolvable question is usually "what values can reach this?" — trace the string's origin rather than its destination. Often it comes from a config file or database table that enumerates the possibilities, and that enumeration is your answer.
+Trace **what values can reach the dynamic dispatch** (often an allow-list in config or a DB table). Any "unused" claim in reflection-heavy code is `[inferred]` at best.
 
-Note explicitly that grep-based analysis is blind here. Any "this is unused" claim in a codebase using reflection is `[inferred]` at best.
-
-## Config-driven wiring
-
-Enterprise systems frequently assemble behavior from configuration — rules engines, workflow definitions, feature flags, routing tables, BPMN, database-held configuration.
-
-The code is generic; the behavior lives in data. Grep the config, not just the source:
+## Config-driven wiring & generated code
 
 ```bash
-grep -rn "<handler-name>" --include="*.y*ml" --include="*.xml" --include="*.json" --include="*.properties" .
+git grep -n "<handler-name>" -- '*.yml' '*.yaml' '*.xml' '*.json' '*.properties'
+git grep -l -E "DO NOT EDIT|auto-generated|@Generated|Code generated by" | head
 ```
 
-Where configuration lives in a **database table**, the code will not tell you what runs. You need a read on that table — record it as an access requirement if you don't have one, because no amount of code reading substitutes for it.
+If routing/rules live in a **database table**, record read access to that table as a gap. If code is generated, trace through the canonical input schema (`.proto`, OpenAPI, IDL) rather than editing generated output.
 
-## Generated code
+## Database triggers, stored procedures, and CDC
 
-If the file you're reading is generated, it isn't the source of truth and editing it is wrong.
+Side effects that happen invisibly on `INSERT`/`UPDATE`/`DELETE` often live inside the database rather than application code:
 
 ```bash
-grep -rln "DO NOT EDIT\|auto-generated\|@Generated\|Code generated by" --include="*.*" . | head
+git grep -n -i -E "CREATE[[:space:]]+(OR[[:space:]]+REPLACE[[:space:]]+)?(TRIGGER|FUNCTION|PROCEDURE)" -- '*.sql' '*.ddl'
+git grep -n -i -E "debezium|outbox|pgoutput|wal2json|dms|kinesis|stream_view_type" -- '*.yml' '*.yaml' '*.json' '*.tf'
 ```
 
-Find the generator and its input schema — an OpenAPI spec, a `.proto`, an ORM schema, an IDL. Trace through the *input*, and note in the trace that the code shown is generated so a later reader doesn't try to change it.
+Always check whether a DB trigger mutates audit/derived tables or whether a CDC/outbox connector publishes events downstream of a plain table write.
+
+## API gateways, ingress routing, and serverless bindings
+
+Requests frequently hit a gateway or cloud event router before reaching application code — rewriting paths, injecting auth/tenant headers, or fanning out triggers:
+
+```bash
+git grep -n -E "x-amazon-apigateway|KongPlugin|IngressRoute|HTTPRoute|RewritePath|strip_path" -- '*.yml' '*.yaml' '*.json' '*.tf'
+git grep -n -E "events:|EventSourceMapping|aws_lambda_event_source_mapping|httpTrigger|serviceBusTrigger" -- '*.yml' '*.yaml' '*.tf' '*.json'
+```
+
+Verify header injection (JWT claims, `X-Tenant-Id`, `X-Correlation-Id`) at the gateway so you know what the app trusts vs validates itself.
+
+## Feature flags & dynamic routing
+
+A single call site may route to completely different code paths depending on runtime flag state:
+
+```bash
+git grep -n -i -E "isEnabled|is_enabled|featureFlag|feature_flag|launchdarkly|unleash|splitio|flipper|openfeature"
+```
+
+Record the flag key, default state, and which branch runs in production today — and check whether the legacy branch is still reachable during rollback.
+
+## Mainframe & batch indirection
+
+In mainframe/legacy batch stacks, control flows across JCL, scheduler graphs, and CICS transaction tables rather than direct method calls:
+
+```bash
+# JCL job steps & cataloged procedures
+git grep -n -E "EXEC[[:space:]]+(PGM|PROC)=" -- '*.jcl' '*.JCL' '*.prc' '*.PRC'
+
+# COBOL dynamic subprogram calls & CICS control transfers
+git grep -n -E "CALL[[:space:]]+['\"A-Z0-9-]|EXEC[[:space:]]+CICS[[:space:]]+(LINK|XCTL|START|RETURN[[:space:]]+TRANSID)" -- '*.cbl' '*.CBL'
+```
+
+Check `scheduler/` exports (CA7, Control-M, Autosys) for predecessor/successor job dependencies that never appear in JCL or COBOL source.
 
 ## Cross-repository boundaries
 
-The single most common hard stop for an FDE, because you may not have the other repository yet.
+Before stopping at a network call, check local package caches, service catalogs, or in-repo OpenAPI/`.proto` contracts. If the downstream code is genuinely out of reach, stop and record it honestly:
 
-Before concluding, check: is the client a published library whose source is in the local package cache? Is there a service catalogue? Is there an OpenAPI spec or `.proto` in this repo describing the other side?
-
-If none of that resolves it, stop and record it properly:
-
-> Hop 8: `inventory-service` `/reserve`. Behavior beyond this boundary not established `[unverified]` — separate repository, access requested (see `00b-access.md` #7).
-
-That is an honest, actionable trace. Guessing at what the other service does — and then designing against the guess — is how integrations fail in ways nobody can debug afterwards.
+> Hop 8: `inventory-service` `POST /reserve` — downstream behavior `[unverified]` (separate repo; access requested in `00b-access.md`).

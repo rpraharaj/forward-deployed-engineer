@@ -1,160 +1,117 @@
 ---
 name: escalation-and-renegotiation
-description: Raise a problem early with evidence and a recommendation, or reopen scope without losing credibility - when the plan is no longer achievable, a dependency is not moving, the requirement turns out to be wrong, or you are being asked to commit to something you believe is not deliverable. Use as soon as you know, not when you are certain, and use when a blocker has passed its expected date. This is the conversation and the decision record. For anyone above tech lead, write it as a stakeholder-brief - that skill is the vehicle, this skill is the decision.
+description: "Draft an evidence-backed, one-screen escalation or scope-renegotiation decision brief with Option 0 (status quo), concrete trade-off options, a recommendation, a decision deadline, and default action if unanswered. Use at first suspicion that a plan is slipping, a blocker passes its date, or scope/safety is at risk. Not for routine status updates (stakeholder-brief), local technical ADRs, or sending unauthorized external messages."
 ---
 
 # Escalation and renegotiation
 
-Saying the difficult thing, early, in a way that gets acted on.
+Saying the difficult thing early, with evidence and options, in a way that gets acted on.
 
 ## Why this exists
 
-This is the hardest thing an FDE does, and the most consequential. Engagements are rarely judged on code quality. They're judged on whether the people paying for them felt informed and in control — and that is decided almost entirely by how you handle the moment when things stop going to plan.
+Engagements are rarely judged on code quality alone — they are judged on whether decision-makers felt informed while options still existed. Two failures ruin trust: **waiting until certainty** (spending options that belonged to the sponsor until they expire) and **escalating without evidence or options** (transferring homework upward). Raising a clearly labelled early signal with grounded facts and a recommended choice preserves options and builds credibility.
 
-Two failure modes, both common:
+## When this applies / when it doesn't
 
-**Waiting until certain.** The instinct is to raise a problem only once you fully understand it and have a solution. By then the options that existed at first suspicion — re-scoping, adding help, resetting expectations while there's still time — have expired. The delivery lead loses those options without ever knowing they had them, and *that* is what damages trust, far more than the problem itself.
-
-**Escalating without evidence or a recommendation.** Arriving with a problem and no analysis reads as complaining, and it transfers work to someone with less context than you.
-
-The FDE's position makes both harder. You have no track record, you're often perceived as expensive, and you may be raising a problem the permanent team has already learned to live with.
-
-## When this applies
-
-- The plan is no longer achievable
-- A dependency has passed its expected date
-- A requirement turns out to be wrong or unbuildable as specified
-- You're being asked to commit to something you don't believe is deliverable
-- A quality or safety concern is being deprioritized
-- **As soon as you suspect** — not when you're certain
-
-## When it doesn't
-
-- Normal in-flight variance you can absorb without affecting anything visible
-- A technical decision within your remit — make it, record it in an ADR
-- You haven't yet done the work to establish what's true. Spend an hour on that first; arriving with evidence is the whole difference.
-- A routine status update with no decision needed — that's `stakeholder-brief`
+**Applies:** Plan is no longer achievable; a blocker or dependency passed its expected date; a requirement is unbuildable or wrong; asked to commit to an undeliverable date; a mandatory quality/safety control is being deprioritized — **at first suspicion, not certainty**.
+**Does not apply:** Normal variance absorbed without visible impact; technical decisions within your own remit (write an ADR); routine status updates with no decision needed (`stakeholder-brief`); escalating before spending an hour verifying facts.
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and `../_shared/okf-conventions.md`. Read `../_shared/comms-register.md` before writing for anyone above tech lead.
 
-- `<workspace>/00-engagement.md` — who can actually decide
-- The artifact that holds the evidence (`04-feasibility.md`, `05b-estimate.md`, `00b-access.md`, …)
-- `../_shared/comms-register.md` before writing to anyone above tech lead
+- `<workspace>/00-engagement.md` — who holds authority over scope, dates, or cross-team blockers
+- The evidence artifact (`04-feasibility.md`, `05b-estimate.md`, `00b-access.md`, `06-blast-radius-*.md`, etc.) — if missing, gather 1 hour of grounded evidence first; never escalate from an empty workspace.
 
-If those files are missing, spend the hour gathering evidence first. Do not escalate from an empty workspace.
+**Draft-only / explicit send-authorization guardrail:** Always produce the escalation brief as a **draft** first. Never send emails, chat escalations, ticket reassignments, or scope-change notices without explicit user authorization of the exact action, wording, and recipients.
 
 ## Procedure
 
-### 1. Establish what's actually true before raising it
+### 1. Ground the facts in one hour
 
-An hour of grounding transforms the conversation. Not weeks — an hour.
+Verify what is blocked or changed, what dates/scope/risks it moves, what you already tried, and exact artifact citations. Label honestly whether the signal is **`suspicion` (`[inferred]`)** or **`confirmed` (`[confirmed]`)**.
 
-Get to: what specifically is blocked or wrong, what it affects, what you've already tried, and what the options are. Cite the artifacts. The difference between *"I'm worried R2 might be bigger than we thought"* and *"R2 touches a contract with four consumers, one of whom hasn't responded in two weeks — that's the whole slip"* is the difference between being managed and being believed.
+### 2. Pitch to the real decision-maker, about the work
 
-### 2. Raise it at first suspicion, not at certainty
+Route to whoever controls the lever: delivery lead moves dates; sponsor cuts scope; functional head unblocks another team; control owner decides compliance exceptions. Frame strictly around facts and dates — never blame people. Use inverted pyramid (`../_shared/comms-register.md`): verdict/recommendation first, facts second, detail last.
 
-The timing rule that matters most: **communicate the suspicion, labelled as a suspicion.**
+### 3. Present Option 0 (Status Quo) + concrete levers + one recommendation
 
-> "Early signal, not confirmed — R2 may be materially bigger than estimated. I'll know by Thursday. Flagging now because if it is, we'd want to decide about scope before the CAB deadline on Tuesday."
+Always include **Option 0 (Status Quo / Do Nothing)** so the cost of inaction is explicit, plus 2–3 real options using standard levers (reduce scope — usually strongest, move date, change approach, remove blocker, or defer *non-mandatory* work with named risk owner). Pick **one recommended option** — never hand back an unranked menu.
 
-That message costs nothing if the suspicion is wrong, and preserves every option if it's right. It also establishes something valuable: that you tell people things early. After a few of these, your assessments get believed quickly, which is worth a great deal in an organization where you have no history.
+### 4. Set `Decision needed by` + default action if unanswered
 
-Being wrong occasionally is the price, and it's cheap. Nobody remembers the flag that came to nothing; everyone remembers the one that came too late.
+State an exact deadline tied to the real cliff (e.g., CAB submission cutoff) and the **default action you will take if no reply arrives by that deadline** so silence cannot silently derail the schedule.
 
-### 3. Bring options, not a problem
+### 5. Respect control boundaries and record the outcome
 
-Always arrive with at least two paths, with consequences attached. The standard levers:
+If overridden on a delivery trade-off by an authorized owner, record the decision factually (never defensively) and execute cleanly. For **safety, legal, security, or data-protection controls**, delivery authority cannot override them — pause the affected action and escalate to the control owner; proceed only on resolution or a documented policy-permitted exception with scope and expiry.
 
-| Lever | What it costs |
-|---|---|
-| **Reduce scope** | Something doesn't get built. Name which, and what's lost. |
-| **Move the date** | Downstream commitments shift. Name them. |
-| **Add people** | Rarely helps quickly, and costs the existing team's time. Say so honestly. |
-| **Defer non-mandatory work** | Name the tests or checks deferred, the uncovered behavior, and the risk owner. Required controls and must-have criteria remain gates unless their authorized owner grants a permitted exception. |
-| **Remove the blocker** | Escalate the dependency, buy access, get a decision made faster. |
-| **Change approach** | A cheaper design that meets the real need. Usually the best option and the least considered. |
-
-Recommend one. A menu with no recommendation hands the work back to someone with less context.
-
-**Reducing scope is usually the strongest option**, and the one engineers propose least. Go back to `requirements-to-spec` — the underlying need is frequently satisfiable by less than the stated ask.
-
-### 4. Pitch it to what the person controls
-
-Escalate to the person who can actually decide. A delivery lead can move a date; only a sponsor can cut scope; only a functional head can unblock another team.
-
-Escalating to someone without the authority produces sympathy and no change, and it burns the escalation — the second one is harder.
-
-Use `../_shared/comms-register.md` to pitch it correctly. For anyone above tech lead: recommendation first, then facts, then detail.
-
-### 5. Keep it about the work
-
-The framing rule. Facts about the situation, never characterizations of people.
-
-> Weak: *"Team D has been unresponsive and it's blocking us."*
->
-> Better: *"We asked Team D on 12 March to confirm contract compatibility and haven't had a response after two follow-ups. It's the last open item on R2. Could you help us get an answer this week?"*
-
-The second is more likely to work, doesn't create an enemy, and is more credible precisely because it's specific and unemotional. As an outsider you have very little margin here — a blame-shaped escalation confirms whatever suspicion exists about why you were brought in.
-
-### 6. Record what was decided
-
-Briefly and without defensiveness, in the engagement log or a brief.
-
-Two reasons. Decisions made verbally get remembered differently by different people, especially the ones about accepted risk. And when a risk that was knowingly accepted materializes, the fact that it was knowingly accepted is the most important fact in the room — not to protect yourself, but because a decision made with full information is a completely different thing from a failure of information, and the retrospective should know which it was.
-
-Record it as fact, never as evidence. The moment it reads defensive, it costs more than it protects.
-
-### 7. If overridden, proceed properly
-
-Sometimes you'll be told to continue anyway. First establish whether the person has authority to accept this particular risk; delivery authority does not automatically include authority over security, safety, or data protection controls.
-
-Note the decision and who made it, then commit to the chosen path properly. Half-hearted execution of a decision you disagreed with is worse than either alternative, and visibly so.
-
-For safety, legal, data protection, or other mandatory controls, pause the affected action and escalate to the relevant control owner. Proceed only when the concern is resolved or that owner grants an exception permitted by policy, with scope, conditions, and expiry recorded. If an exception is prohibited or authority is unclear, do not carry out the affected action. Continue independent work that does not cross that boundary.
+**Stop** when the concise 1-screen draft brief (with citations, Option 0 + active options, recommendation, `Decision needed by`, default action, and gaps) is saved for user review — **do not send until explicitly authorized**.
 
 ## Output template
 
-Usually a conversation, backed by a short written record. Use `stakeholder-brief` format, or log in `<workspace>/00-engagement.md`:
+Keep the body **one screen (~250–350 words)**. Write to `<workspace>/briefs/<YYYY-MM-DD>-escalation-<topic>.md` (and link from `00-engagement.md`):
 
-```markdown
-## Escalation — <date>
+````markdown
+---
+type: Stakeholder Brief
+title: Escalation — <topic>
+description: Early decision brief on <issue> with Option 0, trade-off options, recommendation, and decision deadline.
+tags: [escalation, renegotiation, decision]
+status: draft
+generated:
+  by: fde-skills/escalation-and-renegotiation
+  at: "<YYYY-MM-DDTHH:MM:SSZ>"
+sources:
+  - id: blast
+    resource: /06-blast-radius-refund-currency.md
+    title: Blast radius assessment
+  - id: cc
+    resource: /08b-change-control.md
+    title: Change control schedule
+x-fde-engagement: <engagement-slug>
+x-fde-source-revision: <repo>@<short-SHA>
+x-fde-confidence: "CAB cutoff and chase dates confirmed; Team D parser impact unverified"
+x-fde-owner: "team:fde-delivery"
+x-fde-skill: escalation-and-renegotiation
+---
 
-**Raised with:** <name, role>
-**Status when raised:** suspicion | confirmed
-**Issue:** <one sentence>
-**Evidence:** <citations to artifacts>
-**Affects:** <what specifically — dates, scope, risk>
+# Escalation — <topic> *(DRAFT — pending send authorization)*
 
-**Options presented:**
-| # | Option | Consequence | Recommended |
+**To:** Delivery Sponsor (`team:sponsor`), Eng Lead (`team:payments-eng`) · **Signal:** `confirmed` blocker (`[confirmed]`[^cc])
+**Decision needed by:** **2026-03-26 16:00 UTC** (48h before CAB peer dry-run)
+**Default if unanswered:** Hold R2 out of the 2026-03-31 CAB pack and proceed with Option 1 (R1 only) to protect the April 16 release window.
+
+## Recommendation
+**Approve Option 1:** Ship R1 (EUR refunds) on **2026-04-16** and move R2 (contract v2) to the **2026-04-30** window so unconfirmed cross-team contract risk cannot block core delivery.
+
+## Facts
+- R2 modifies `RefundResponse`, whose cross-repo consumers remain `[unverified]` (`06-blast-radius-refund-currency.md`)[^blast].
+- `team:checkout` was contacted on 2026-03-12 and 2026-03-18 with no parser confirmation yet `[confirmed]`.
+- Hard CAB cutoff is **2026-03-31**; missing it slips the entire release by 14 days `[confirmed]`[^cc].
+
+## Options
+| # | Option | Consequence | Rec |
 |---|---|---|---|
-| 1 | Move reporting requirement to phase 2 | Full scope slips ~3 weeks; core ships on time | ✅ |
-| 2 | Hold release until all four complete | Whole feature slips to next window (~1 month) | |
-| 3 | Ship with manual reporting workaround | Finance does it by hand for ~2 months | |
+| 0 | **Status quo (wait for reply)** | High risk of missing 03-31 CAB; whole release slips to 04-30 | |
+| 1 | **Descope R2 to next window; ship R1 now** | Core EUR refunds ship on time; R2 lands +14d after confirmation | **Yes** |
+| 2 | **Executive unblock of `team:checkout` by 03-25** | Keeps full scope on 04-16 only if parser is confirmed non-strict | |
 
-**Decision:** <what was decided, by whom, when>
-**Risk accepted:** <if any, stated plainly>
-**Follow-up:** <actions and owners>
-```
+## Decision log *(complete after response)*
+- **Decided:** *pending* · **By:** *pending* · **Accepted risk:** *pending*
+
+## Gaps and unknowns
+- Whether `team:checkout` enforces strict JSON deserialization on `RefundResponse` is `[unverified]`.
+
+## Related concepts
+- [Blast radius](/06-blast-radius-refund-currency.md)
+- [Change control](/08b-change-control.md)
+````
 
 ## Common traps
 
-**Waiting for certainty.** You're spending options that belong to someone else. Raise the suspicion, labelled.
-
-**Escalating without doing the hour of work.** Reads as complaining, and transfers work upward to someone with less context.
-
-**A problem with no options.** Same effect.
-
-**A menu with no recommendation.** You have the most context. Use it.
-
-**Escalating to someone without authority.** Produces sympathy, no change, and makes the next escalation harder.
-
-**Making it about people.** As an outsider you have almost no margin here, and it confirms the worst assumption about why you're there.
-
-**Not proposing scope reduction.** Usually the strongest lever and the least offered.
-
-**Defensive record-keeping.** Record decisions because they matter, not to build a case. The tone is visible immediately.
-
-**Sulking after an override.** Visible, and worse than either the concern or the decision.
+- **Sending an escalation draft without explicit user authorization** of action and recipients.
+- **Omitting Option 0 (Status Quo)** or **omitting `Decision needed by` + default action**, letting indecision silently break the schedule.
+- **Waiting for 100% certainty** or **writing a 3-page essay** instead of a 1-screen decision brief.
+- **Letting delivery authority override a mandatory security, legal, or safety control.**

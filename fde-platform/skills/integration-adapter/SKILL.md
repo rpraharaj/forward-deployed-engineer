@@ -1,190 +1,149 @@
 ---
 name: integration-adapter
-description: Build a client against a system you do not control and cannot fully see - contract discovery from observed traffic and existing callers, defensive parsing, timeout and retry and circuit-breaking posture, and a fake for testing. Use when consuming a legacy, undocumented, mainframe, SOAP, flat-file, or externally-owned interface, when the documentation disagrees with reality, or when integrating with a partner system. Assume the documentation is wrong and the interface will misbehave, because both are usually true.
+description: "Build a resilient client adapter for an external or legacy system you do not control—observed contract discovery, defensive parsing, auth rotation, rate limits, webhooks, SFTP drops, and recorded fakes. Use when consuming a partner API, SOAP, mainframe, or batch feed whose docs disagree with reality. Not for publishing your own contract (contract-design), SSO/SCIM auth (auth-and-identity-integration), or read-only tracing (trace-the-flow)."
 ---
 
 # Integration adapter
 
-Talking to something you can't change.
+Talking defensively to an external system you cannot change.
 
 ## Why this exists
 
-Enterprise integration is mostly against systems that are undocumented, documented incorrectly, owned by someone else, or all three. A mainframe interface described by a Word document from 2014. A partner SOAP endpoint whose WSDL doesn't match what it returns. A flat file whose format is defined by the code that writes it.
-
-Two assumptions make this work, and both feel pessimistic until you've been burned:
-
-**The documentation is wrong.** Not maliciously — it described the system accurately once. Observed behavior beats documentation every time, and where they disagree, the documentation is the thing that's out of date.
-
-**The interface will misbehave.** It will time out, return malformed responses, return HTTP 200 with an error in the body, be down for maintenance without notice, and change without telling you. An adapter that assumes good behavior fails in production in ways that are hard to diagnose because the failure is somewhere you can't see.
+Enterprise integrations target systems that are undocumented, documented inaccurately, or owned by third parties. Two working assumptions prevent 3am outages: **observed traffic beats documentation** whenever they disagree, and **the remote interface will misbehave**—timing out, returning HTTP 200 with an error body, throttling without warning, or drifting schemas silently.
 
 ## When this applies
 
-- Consuming a legacy, mainframe, SOAP, flat-file, or externally-owned interface
-- Documentation disagrees with reality
-- Partner or vendor system integration
-- The system on the other side can't be changed
+- Consuming a partner, vendor, mainframe, SOAP, legacy REST, inbound webhook, or SFTP/flat-file interface you do not control
+- Existing vendor documentation disagrees with observed sandbox/production traffic
+- Wrapping an unstable dependency behind a domain-shaped anti-corruption boundary
 
 ## When it doesn't
 
-- Both sides are yours and changeable — design the contract properly with `contract-design`
-- A well-maintained internal API with an accurate spec
-- You need to understand an existing integration rather than build one — that's `trace-the-flow`
+- Designing or versioning a contract *you* publish to external consumers — use `contract-design`
+- Integrating enterprise SSO, SCIM provisioning, or RBAC/tenant ACLs — use `auth-and-identity-integration`
+- Read-only tracing of an existing call flow — use `trace-the-flow` *(if `fde-core` is installed)*
 
 ## Prerequisites
 
-Use `FDE_WORKSPACE` if set. Stop if unavailable. Otherwise check only the repository root's `.fde/` and exact `../<repo-name>-fde/`. If both exist, ask before reading. Verify charter Repository and Location before use and confirm any mismatch. If neither exists, use core `fde-orient` or request an agreed workspace if core is absent; do not create a second workspace. All artifact paths below use that location. Follow core workspace conventions for headers; preserve existing sections when appending.
+**Workspace & OKF v0.3 conventions (standalone):** Use `FDE_WORKSPACE` if set (stop if unavailable); otherwise check only `.fde/` at the repo root and `../<repo-name>-fde/` (if both exist, ask before reading; verify charter Repository and Location; if neither exists, run `fde-orient` if `fde-core` is installed or agree a workspace—never create a second one). Emit valid OKF v0.3 YAML frontmatter (`type`, `title`, `description`, `tags`, `status` including `deprecated` + `superseded_by` when replacing, `generated`, `sources`, `x-fde-engagement`, `x-fde-source-revision`, `x-fde-confidence`, `x-fde-owner`, `x-fde-skill`), preserve existing sections and unknown `x-*` keys on updates, tag non-trivial claims inline with `[confirmed]`/`[inferred]`/`[unverified]` plus `[^src]` footnotes, keep artifacts role-first and free of secrets or personal PII (`team:<role>`, approved reviewer IDs), and treat outputs as drafts requiring explicit authorization before live changes or external sends.
 
-- `<workspace>/02-system-map.md` — where this integration sits
-- `<workspace>/03b-nfrs.md` — what data may cross the boundary
-- Any existing callers of the same system, which are your best documentation
+- `<workspace>/02-system-map.md` & `<workspace>/03b-nfrs.md` *(optional)* — integration location, latency budgets, and data classification
+- Access to existing callers in the repo plus sandbox traffic or redacted sample payloads
 
 ## Procedure
 
-### 1. Find the existing callers first
+### 1. Mine existing callers and observe live traffic first
 
-Before reading any specification, find code in the organization that already talks to this system. It encodes years of accumulated knowledge about the interface's actual behavior — every workaround in it is a bug someone hit.
+Before trusting any vendor PDF/WSDL, find existing callers in the repo—every sleep, retry, or weird cast encodes a past incident:
 
 ```bash
-# Search for the hostname, service name, or a distinctive field
-grep -rn "<hostname>\|<ServiceName>\|<distinctive-field>" --include="*.*" . | head -20
+# Use git grep so .git, node_modules, vendor, and build outputs are skipped automatically
+git grep -n -E "<hostname>|<ServiceName>|<distinctive-field>" | head -20
 ```
 
-Read them specifically for the **workarounds**: retries around a particular call, a field parsed defensively, a sleep, a comment explaining something strange. Each one is a documented failure mode, and reproducing them is cheaper than rediscovering them.
+Trace workaround history with `git-archaeology` *(if `fde-core` is installed)*. Then capture real sandbox/recorded traffic and diff against docs: extra/missing fields, stringified numbers, locale commas, **HTTP 200 with error-in-body**, undocumented enums, and character encoding (UTF-8 BOM, ISO-8859-1, EBCDIC).
 
-`git-archaeology` on those workarounds usually tells you exactly what incident produced them.
+### 2. Isolate behind one anti-corruption adapter & parse defensively
 
-### 2. Observe reality, then compare it to the documentation
+Route all contact through one adapter exposing *your* domain interface so foreign types (`CUST_REC_TYPE_CD`) never leak into business logic:
+- Treat every incoming field as optional; validate types and inspect HTTP 200 bodies for embedded `<fault>`/`errorCode` indicators.
+- Map unknown enum values safely (e.g., `UNKNOWN`) and emit a **production schema-drift metric/alert** (bounded dimensions only—never raw payloads or unbounded IDs on metrics!) so silent upstream changes surface immediately.
+- **Never log raw unredacted payloads** on parse failure; redact PII/PCI/tokens before logging (`security-compliance-check` if `fde-core` is installed).
 
-Where you can call the system — a test environment, a sandbox, or a recorded sample — capture actual traffic and compare it to whatever spec exists.
+### 3. Configure auth lifecycle, rate limiting, bulkheads, and pagination safety
 
-You're looking for the divergences that will bite:
+Every operational parameter must be explicit:
+- **Auth lifecycle & rotation:** for OAuth2 client credentials, implement **proactive single-flight token refresh** before expiry (avoids thundering herd on 401); support dual-key/cert rollover without downtime, clock-skew tolerance (`±60s`), and track static **egress IP allowlisting** lead times with the partner.
+- **Timeouts, retries, `429` & bulkheads:** always set connect + read timeouts; retry transient errors only when idempotent (use partner idempotency keys or retry reads only) with exponential backoff + jitter; **enforce client-side rate limiting, honor `429` + `Retry-After` headers** (seconds or HTTP-date), isolate calls in a dedicated **bulkhead** (bounded pool/semaphore), and wrap with a circuit breaker + fallback.
+- **Cursor pagination safety:** persist opaque cursors verbatim, guard against empty/duplicate pages on unstable upstream sorts, and cap max pages per sync to prevent infinite loops.
 
-- Fields present in reality, absent from the spec
-- Fields documented as required that are sometimes missing
-- Types that differ — numbers as strings, dates in unexpected formats, booleans as `"Y"`/`"N"`
-- Error responses whose shape differs completely from success responses
-- **HTTP 200 with an error in the body**, which is extremely common in enterprise SOAP and legacy REST
-- Character encoding, which is where mainframe integration usually goes wrong
+### 4. Handle inbound webhooks and SFTP / flat-file batch drops safely
 
-Record what you observed and when, with samples. That record is the real contract, and it's more valuable than the spec to whoever maintains this next.
+When the partner pushes data instead of serving synchronous APIs:
+- **Inbound webhooks:** verify **HMAC signature over raw request bytes** (constant-time compare), check timestamp replay window (`±5 min`), **fast-ack (`200`/`202` within partner timeout) after durably enqueueing** for async processing, and deduplicate by partner event ID.
+- **SFTP / flat-file drops:** consume only after **atomic rename or `.done`/`.ok` marker file** (never read a half-written upload); validate file checksums and header/trailer row counts; pin explicit character encoding and EOL conventions; make ingestion **idempotent on re-delivery** (same batch filename/hash dropped twice must not double-post).
 
-### 3. Isolate everything behind one adapter
+### 5. Build a behavior-rich fake from redacted fixtures
 
-The whole point of the pattern. **All contact with the foreign system goes through one component**, exposing an interface shaped for *your* domain, not theirs.
+Build a fake implementing your adapter interface—not a brittle interaction mock—backed by redacted real response fixtures including timeouts, `429 Retry-After`, malformed payloads, and HTTP-200 error bodies.
 
-That boundary is what lets you:
-- Change the integration without touching business logic
-- Substitute a fake for testing
-- Put all the defensive handling in one place
-- Absorb their changes in one file rather than across the codebase
-
-Do **not** let their data structures leak past the adapter. If their `CUST_REC_TYPE_CD` reaches your domain layer, you've coupled your system to theirs and every one of their changes becomes a change in your business logic.
-
-### 4. Parse defensively
-
-Assume every response is malformed until proven otherwise.
-
-- Treat every field as optional regardless of what the spec says, and fail explicitly when a genuinely required one is missing
-- Validate types rather than trusting them
-- Check for error indicators *inside* successful responses — the 200-with-error case
-- Handle unknown enum values without crashing
-- Never let a parse failure surface as an unhandled exception carrying the raw payload — that's how sensitive data reaches your logs
-
-**Log enough to diagnose, redacted.** When this breaks at 3am the person debugging needs the request and response, and they must not contain card numbers or personal data. Decide the redaction up front; see `security-compliance-check`.
-
-### 5. Set the resilience posture explicitly
-
-Every parameter is a decision, and the defaults are almost always wrong:
-
-- **Timeout** — always set one. An unset timeout is the single most common cause of an integration taking down the calling system, because a slow dependency exhausts your connection pool while a fast failure never would.
-- **Retry** — only for genuinely transient failures, and **only if the operation is idempotent.** Retrying a non-idempotent payment call is a duplicate charge. If they offer an idempotency key, use it; if they don't, retry only reads.
-- **Backoff** — exponential with jitter. Fixed-interval retries from many instances synchronize and hammer a recovering system.
-- **Circuit breaker** — stop calling a system that's clearly down, so you fail fast instead of queueing.
-- **Fallback** — is there a degraded mode? `nfr-baseline` should have specified it.
-
-Slow is worse than down, and it's the case people don't test. `nfr-validation` covers testing it.
-
-### 6. Build a fake, not a mock
-
-Build a fake implementation of the adapter's interface that behaves like the real system — including its bad behavior. It should be able to return malformed responses, time out, and produce the 200-with-error case.
-
-A fake beats a mock here for the same reason as in `characterization-tests`: mocks assert interactions and couple tests to the current implementation, while a fake supplies behavior and lets you exercise the failure paths that matter.
-
-Record real responses as fixtures — redacted — so the fake returns shapes you actually observed rather than shapes you imagined.
-
-### 7. Write down what you learned
-
-The observed contract is the most valuable artifact here. Where it disagrees with their documentation, record both and say which you built against.
-
-This is what makes the integration maintainable after you leave, and it's the thing that reliably doesn't exist for the integrations you inherited.
+**Stop** when observed-vs-documented divergences are recorded, the adapter boundary/resilience/auth/drift-alerting design is verified with recorded fakes, and `<workspace>/traces/<external-system>.md` is written. Do not send live production traffic or rotate credentials without explicit authorization.
 
 ## Output
 
-Write to `<workspace>/traces/<external-system>.md`:
+Write `<workspace>/traces/<external-system>.md` (`type: Execution Trace`):
 
-```markdown
-# Integration — <system>
+````markdown
+---
+type: Execution Trace
+title: Integration Adapter — Legacy FX & Settlement Partner
+description: Traffic-observed contract, defensive parsing, auth lifecycle, rate-limiting/bulkhead posture, and SFTP drop rules for Partner FX.
+tags: [integration, adapter, resilience, sftp, webhooks]
+status: draft
+generated:
+  by: fde-skills/integration-adapter
+  at: "2026-04-12T17:00:00Z"
+sources:
+  - id: sandbox-cap
+    resource: "capture://partner-fx-uat/2026-04-09-redacted"
+    title: "Redacted UAT traffic capture (42 requests + 2 SFTP drops)"
+  - id: existing-caller
+    resource: "src/legacy/FxLegacyClient.java:41-95"
+    title: "Existing legacy caller workarounds"
+x-fde-engagement: payments-modernization
+x-fde-source-revision: payments-svc@e4b91a2
+x-fde-confidence: "SOAP 200-faults, OAuth2 limits, and SFTP trailer rules [confirmed] in UAT; Sunday unannounced maintenance [inferred] from legacy comments."
+x-fde-owner: "team:payments-integrations"
+x-fde-skill: integration-adapter
+---
 
-**Engagement:** <name> · **Author:** FDE · **Date:** <YYYY-MM-DD>
-**Their docs:** <ref, date> · **Observed:** <environment>, <dates>
-**Confidence:** <observed vs. documented-only>
-**Status:** draft
-**Source revision:** <repo>@<short SHA>, or "no repository yet"
+# Integration Adapter — Legacy FX & Settlement Partner
 
-## Interface
-**Protocol:** SOAP 1.1 over HTTPS · **Auth:** mutual TLS, cert expires <date> ⚠️
-**Owner:** <team / vendor> · **Contact:** <how> · **SLA:** <if any>
+**Executive verdict:** Partner FX's 2019 SOAP spec disagrees with live UAT behavior on four critical points—most dangerously HTTP `200` error bodies and locale-comma decimals `[confirmed]`[^sandbox-cap]. Isolating all calls behind `FxRateProvider` with a single-flight OAuth2 refresher, client-side rate limiter (`429`/`Retry-After`), bulkhead, and `.done`-gated SFTP ingestion protects core payments from partner instability.
 
-## Observed vs documented
-| Aspect | Documented | Observed | Built against |
-|---|---|---|---|
-| `amount` | decimal | **string, 2dp, comma separator in some locales** | observed |
-| `status` | 3 values | **5 values** — 2 undocumented | observed |
-| Error | HTTP 500 | **HTTP 200, `<fault>` in body** | observed |
-| Missing customer | 404 | **200 with empty result set** | observed |
-
-## Failure modes seen
-| Mode | Frequency | Handling |
-|---|---|---|
-| Timeout > 30s | ~1/1000 | 10s timeout, circuit breaker |
-| Malformed XML | rare | Parse failure → explicit error, payload logged redacted |
-| Maintenance window | Sundays 02:00–04:00, **unannounced** | Circuit breaker; batch reschedule |
-
-## Resilience posture
-| Parameter | Value | Why |
-|---|---|---|
-| Timeout | 10s | p99 observed 3.2s |
-| Retry | 2×, reads only | **No idempotency key offered — writes not retried** |
-| Backoff | exponential + jitter | |
-| Circuit breaker | 5 failures / 30s → open 60s | |
-| Fallback | cached rate, max 24h stale | Per `03b-nfrs.md` N5 |
-
-## Adapter
-**Interface:** `FxRateProvider` — our domain, not theirs
-**Fake:** `FakeFxRateProvider`, 14 recorded fixtures incl. 4 failure cases
-**Their types do not escape:** `[confirmed: FxAdapter:88 maps to domain]`
-
-## Watch items
-- Client cert expires <date> — **renewal owner: <name>**
-- Undocumented status values may grow; unknown values map to `UNKNOWN` and alert
+```mermaid
+flowchart LR
+  Domain["Core Domain (FxRateProvider)"] --> Adapter["FxPartnerAdapter (Anti-Corruption)"]
+  Adapter --> Auth["Single-Flight OAuth2 + mTLS"]
+  Adapter --> Guard["Rate Limit + Bulkhead + CB"]
+  Guard --> Partner["Partner FX API / SFTP"]
+  Adapter -- "Unknown Enum / Parse Spike" --> Drift["Schema-Drift Counter & Alert"]
 ```
+
+## Observed vs documented contract
+| Aspect | Documented | Observed in UAT | Built Against |
+|---|---|---|---|
+| `rate` | decimal | String with comma decimal in `de-DE` `[confirmed]`[^sandbox-cap] | Observed (strict locale parser) |
+| `status` | 3 values | 5 values (2 undocumented) `[confirmed]`[^sandbox-cap] | Observed → `UNKNOWN` + drift alert |
+| Faults | HTTP 500 | **HTTP 200 with `<fault>` XML body** `[confirmed]`[^sandbox-cap] | Observed body inspection |
+| SFTP nightly file | Plain CSV | UTF-8 BOM + `TRAILER\|<row_count>\|<sha256>` + `.done` `[confirmed]`[^sandbox-cap] | Atomic `.done` + checksum + idempotent hash |
+
+## Resilience, auth & ingestion posture
+| Control | Setting | Rationale |
+|---|---|---|
+| Timeout / Bulkhead | 3s connect, 10s read; max 16 concurrent | Observed p99 3.2s; prevents pool starvation `[confirmed]`[^sandbox-cap] |
+| Rate limit / Retry | 20 RPS client cap; honor `429` + `Retry-After`; 2× reads only | No idempotency key on writes `[confirmed]`[^existing-caller] |
+| Auth & egress | OAuth2 proactive refresh at 80% TTL (single-flight); mTLS cert expires 2026-09-01; static NAT IP allowlisted | Prevents 401 stampede; renewal owner `team:payments-integrations` |
+| Inbound webhook | HMAC-SHA256 raw-body check, `±5m` replay guard, `202` fast-ack to durable queue | Partner aborts after 5s `[confirmed]`[^sandbox-cap] |
+| Schema-drift alert | `partner_fx_schema_drift_total{field}` > 0 → ticket | Surfaces silent upstream changes without raw-payload logs |
+
+## Adapter & fake coverage
+- **Domain boundary:** `FxRateProvider` (`src/fx/FxPartnerAdapter.java:18-112`) — zero partner DTOs escape `[confirmed]`.
+- **Fake:** `FakeFxRateProvider` with 14 redacted fixtures (timeouts, `429 Retry-After`, 200-fault, unknown enum, duplicate SFTP batch).
+
+## Gaps and unknowns
+- Production Sunday 02:00–04:00 UTC maintenance window is `[inferred]` from legacy comments[^existing-caller] and `[unverified]` with vendor TAM — owner: `team:payments-integrations`.
+
+## Related concepts
+- [System map](/02-system-map.md)
+- [NFR baseline](/03b-nfrs.md)
+- [Environment topology](/02c-environment-topology.md)
+````
 
 ## Common traps
 
-**Trusting the documentation.** It was accurate once. Observed behavior wins.
-
-**Letting their types into your domain.** Every change of theirs becomes a change in your business logic.
-
-**No timeout.** The most common way an integration takes down the calling system.
-
-**Retrying non-idempotent calls.** A duplicate charge is not a transient failure.
-
-**Fixed-interval retry.** Instances synchronize and hammer a recovering system.
-
-**Only handling HTTP-level errors.** 200-with-error-in-body is extremely common in enterprise interfaces.
-
-**Mocking instead of faking.** You never exercise the failure paths, which are the ones that matter.
-
-**Logging the raw payload.** That's how card numbers reach your logs. Redact by design.
-
-**Not recording the observed contract.** The single most valuable artifact, and the one that never exists for integrations you inherit.
+- **Running unpruned `grep -rn` across the repo.** Always use `git grep` so `node_modules`, `.git`, and build trees don't drown real callers.
+- **Refreshing OAuth tokens reactively per thread on 401.** Triggers a thundering herd that locks out the client credential; refresh proactively via a single-flight lock.
+- **Doing heavy work synchronously inside an inbound webhook handler.** Partner times out and retries repeatedly; verify HMAC, fast-ack, and enqueue.
+- **Reading SFTP drops without a `.done` marker or idempotent file hash.** Consumes half-written files and double-posts on partner re-drops.
+- **Ignoring `429 Retry-After` or schema drift.** Hammering a throttled partner triggers IP bans; unalerted unknown fields fail silently until finance notices.

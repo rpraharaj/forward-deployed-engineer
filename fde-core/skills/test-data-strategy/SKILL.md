@@ -1,197 +1,156 @@
 ---
 name: test-data-strategy
-description: Get realistic test data in an organization where production data cannot be copied - synthesis, subsetting, masking with referential integrity preserved, and fixtures for the awkward edge cases that only real systems produce. Use when tests need data you do not have, when verification is blocked because no usable dataset exists, when someone suggests copying production data, when a staging environment is empty or unrealistic, or when a bug only reproduces against real-shaped data. In regulated organizations this is frequently the actual bottleneck to shipping, not the code.
+description: "Design a compliant, reproducible test-data strategy (03c-test-data.md) combining shape-matched synthesis, masking verification, awkward edge cases, environment reset/isolation, and explicit coverage limits when production data cannot be copied. Use when verification is blocked by missing or unrealistic data, or someone suggests copying prod. Not for environment access blockers (access-and-onboarding) or pure in-memory unit logic."
 ---
 
 # Test data strategy
 
-Getting data you're allowed to have that behaves like data you aren't.
+Getting data you are allowed to have that behaves like data you are not.
 
 ## Why this exists
 
-In a regulated organization, production data cannot be copied into a test environment. Not "shouldn't" — cannot, without a legal basis, and often not even then. GDPR, PCI-DSS, HIPAA, and internal data policies all land in the same place: the realistic data you need to verify anything is the data you are least allowed to touch.
+In regulated organizations, copying production data into lower environments is prohibited by policy and law (GDPR, PCI-DSS, HIPAA). Teams fall back to three hand-written rows ("Test User", "123 Test Street"), ship green tests, and fail immediately on `O'Brien`, null postcodes, legacy enum statuses, or one customer with 4,000 orders.
 
-The result is a specific and very common failure. Tests run against three hand-written rows containing "Test User" and "123 Test Street." They pass. The change ships. It breaks immediately on a customer whose name contains an apostrophe, an address with no postcode, an order placed before the 2019 migration, or an account with forty thousand transactions.
+The bottleneck in enterprise delivery is often not code — it is having lawful, representative, reproducible test data and documenting honestly what it does **not** cover.
 
-The data wasn't wrong. It was *unrepresentative*, which is harder to notice.
+## When this applies / when it doesn't
 
-This is frequently the real bottleneck to shipping in an enterprise — not the code, and not the tests, but having anything sensible to run them against.
+Use when tests need data you do not have, staging is empty or unrepresentative, someone proposes copying production data, a bug only reproduces on real shapes, or performance tests need realistic volume.
 
-## When this applies
-
-- Tests need data you don't have
-- Verification blocked by an empty or unrealistic environment
-- Someone proposes copying production data
-- A bug reproduces in production and not locally
-- Performance work needing realistic volume
-
-## When it doesn't
-
-- Adequate fixtures already exist — check they're representative, then use them
-- Pure unit tests over in-memory logic with no data shape dependency
-- The blocker is access to an environment rather than data — that's `access-and-onboarding`
+Skip when representative fixtures already exist (verify edge cases first), for pure in-memory unit logic with no data-shape dependency, or when the blocker is environment access rather than data (`access-and-onboarding`).
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and follow `../_shared/okf-conventions.md`.
 
-- `<workspace>/03-requirements.md` — the criteria determine what data must exist
-- `<workspace>/02-system-map.md` — where data lives and what shape it takes
-- Understand the organization's data policy before starting. See `../_shared/enterprise-constraints.md`.
+- `<workspace>/00-engagement.md` & `<workspace>/03-requirements.md` — criteria determine required data conditions
+- `<workspace>/02-system-map.md` & `<workspace>/03b-nfrs.md` *(optional)* — storage shapes, scale, and data sensitivity
+- Read `../_shared/enterprise-constraints.md` (policy rules) and `../_shared/data-shape.md` (approved aggregate queries)
 
 ## Procedure
 
-### 1. Establish what's actually permitted
+### 1. Establish what is legally and policy-permitted first
 
-Ask before designing anything, because the answer determines the whole approach and people's assumptions about it are usually wrong in both directions.
+Confirm before building: whether masked production subsets are permitted, whether an **approved masking pipeline** or synthetic dataset already exists (never rebuild an existing one), applicable classifications (PII/PCI/PHI), and exception authority/lead time.
 
-- Can production data be used in a lower environment, under any conditions?
-- Is there an approved masking or anonymization pipeline already?
-- Is there a pre-approved synthetic dataset?
-- What data classifications apply — is *anything* here personal, financial, or health data?
-- Who approves an exception, and how long does it take?
+**Hard rule:** Never copy production data "temporarily to unblock testing." Record policy citations honestly (`[confirmed]` only when reading the written policy doc; verbal confirmation from a role is `[inferred]`).
 
-Where a masking pipeline already exists, use it. Building a parallel one because you didn't ask is a real and avoidable mistake.
+### 2. Profile real data shape using aggregate queries only
 
-**Never copy production data as an interim measure "just to unblock myself."** It's the one shortcut in this portfolio that can end an engagement, and it is not recoverable by apologizing.
+Use `../_shared/data-shape.md` (shared with `data-archaeology` *(fde-data)*) to capture counts, null rates, cardinality tails (median/p99/max), and **legacy enum values** still in production rows that current code no longer writes.
 
-### 2. Understand the shape before generating anything
+### 3. Pick the right approach (usually two in combination)
 
-The failure mode of synthetic data is that it's too clean. To generate data that exercises the code, you need to know what real data actually looks like — which you can learn *without seeing any of it*.
+| Approach | Use When | Realism |
+|---|---|---|
+| **Hand-written fixtures** | Specific ACs and awkward edge cases | Low volume, targeted |
+| **Seeded synthetic generator** | Integration volume & long-tail distributions | As good as shape analysis |
+| **Approved masked prod subset** | High realism required & pipeline exists | High (requires verification below) |
+| **Redacted recorded traffic** | Characterizing existing behavior | High (strip PII before storing) |
 
-Use the approved aggregate examples in `../_shared/data-shape.md`. Record the source, date, scope and sampling limits. The `data-archaeology` skill in `fde-data` uses the same reference.
+### 4. Verify masking integrity (when using masked subsets or recordings)
 
-Aggregate queries are usually permitted where row access isn't, and they tell you what matters: null rates, value distributions, the long tail, the enum values still in the data that the code no longer produces.
+Never assume a masking pipeline is safe without checking three failure modes:
+- **Deterministic cross-table tokenization:** Same key maps to the same synthetic token across related tables (`customers`, `orders`, `refunds`) so joins stay valid without reversible salts leaking into lower envs.
+- **Free-text PII leakage:** Inspect unstructured columns (`notes`, `memo`, `support_comment`, JSON blobs, error strings) — structured column maskers routinely miss names, emails, or card numbers pasted into free text.
+- **Quasi-identifiers:** Check combinations (postcode + DOB, rare extreme-cardinality account) that can re-identify individuals even after direct identifiers are scrubbed.
 
-That last one is a reliable source of production bugs. A `status` column with a value the current code can't handle, left over from a system three migrations ago, exists in most mature databases.
+### 5. Preserve referential integrity and seed awkward cases
 
-### 3. Choose an approach
+Generate in dependency order so foreign keys, long-tail cardinality (e.g., 1 customer with 4,000 orders), temporal ordering (shipment after order), and state-machine transitions (`REFUNDED` requires prior payment) stay valid. Explicitly include: Unicode/diacritics/emoji, apostrophes/hyphens (`O'Brien`), empty vs null vs whitespace, boundary numbers (0, negative, max precision), legacy/null-migration rows, dead enum values, DST/midnight-UTC dates, and column-max strings.
 
-| Approach | Use when | Cost | Realism |
-|---|---|---|---|
-| **Hand-written fixtures** | Specific scenarios, unit tests | Low | Low — only what you thought of |
-| **Generated synthetic** | Volume, distributions, most integration tests | Medium | Medium — as good as your shape analysis |
-| **Masked production subset** | High realism needed and a pipeline exists | High | High |
-| **Recorded production traffic** | Characterizing existing behavior | Medium | High — real shapes, redact before storing |
-| **Shared seeded environment** | Team already has one | Low to use | Varies |
+### 6. Ensure reproducibility, versioning, and environment reset/isolation
 
-Most engagements need two: generated data for volume and distribution, hand-written fixtures for the specific awkward cases. They answer different questions and neither substitutes for the other.
+- **Fixed seed & versioned generator:** Commit the seeded generator script alongside schema migrations (not multi-megabyte SQL dumps) so schema changes update the generator in lockstep.
+- **Test-environment reset & isolation:** Define an idempotent reset/re-seed command and isolated schema/tenant prefixes so parallel CI suites or shared staging runs do not corrupt each other's state.
 
-### 4. Preserve referential integrity
+### 7. Document honest coverage limits and hand off downstream
 
-The most common failure in generated data, and the one that produces the most confusing bugs. An order referencing a customer that doesn't exist doesn't test anything real — it tests your generator.
+State explicitly what the dataset **does not represent** (volume delta, missing historical archive schemas, omitted edge tenants) and feed those limits directly into `verification-plan` (`07-verification.md` Gap list) and `nfr-validation` (scale qualification).
 
-Generate in dependency order, carrying real keys forward. Preserve:
-
-- Foreign keys that actually resolve
-- Realistic **cardinality** — most customers have one or two orders; one has four thousand, and that one finds your pagination bug
-- Temporal consistency — a shipment cannot precede its order
-- State-machine validity — a `REFUNDED` order needs a payment to have existed
-- Uniqueness where the schema enforces it, and near-collisions where it doesn't
-
-### 5. Deliberately include the awkward cases
-
-This is where the value is. Synthetic data is uniformly well-behaved unless you make it otherwise, and uniform data tests nothing interesting.
-
-Build in, explicitly:
-
-- **Unicode and diacritics** in names and addresses — and emoji, which some pipelines still cannot handle
-- **Apostrophes and hyphens** — `O'Brien`, `Smith-Jones`. The classic, still breaking things.
-- **Empty vs. null vs. whitespace** — three different states, frequently conflated
-- **Boundary values** — zero, negative, maximum precision, the largest value the column allows
-- **Legacy shapes** — records predating a migration, in the old format
-- **Dead enum values** the code no longer writes but the data still contains
-- **Extreme cardinality** — the customer with four thousand orders
-- **Timezone edge cases** — DST transitions, and dates near midnight UTC
-- **Long values** at the column maximum
-
-Each of these corresponds to a real production incident somewhere. They're cheap to include and they're the reason to build the dataset rather than hand-write six rows.
-
-### 6. Make it reproducible and version it
-
-Test data that can't be regenerated identically produces flaky tests and unreproducible bugs.
-
-- **Seed the generator.** A fixed seed means the same dataset every time, and a bug found on Tuesday reproduces on Thursday.
-- **Commit the generator, not the data** — unless the dataset is small. A generator script is reviewable, diffable, and doesn't bloat the repository.
-- **Version it alongside the schema.** A migration that changes the schema must change the generator, or the data silently stops being valid.
-
-### 7. Document what it does and doesn't represent
-
-The dataset's limitations are part of the verification story. If your data has no records predating the 2019 migration, then "the migration path is verified" is false, and `verification-plan` needs to know.
-
-State the coverage explicitly, so a later reader doesn't over-trust a green test run.
+**Stop** once the permitted approach is chosen, masking checks (if applicable) and reset/isolation rules are defined, one seeded generator/fixture set covers the awkward-case table, and `## What this does NOT represent` is written without contradicting the dataset table. Do not over-engineer a production clone.
 
 ## Output template
 
 Write to `<workspace>/03c-test-data.md`:
 
 ```markdown
-# Test data strategy
+---
+type: Specification
+title: Test Data Strategy — Multi-Currency Refunds
+description: Compliant synthetic + fixture test-data design, awkward edge cases, isolation rules, and coverage limits.
+tags: [test-data, privacy, synthesis, verification, payments]
+status: draft
+generated:
+  by: fde-skills/test-data-strategy
+  at: "2026-03-16T11:00:00Z"
+sources:
+  - id: policy
+    resource: "Enterprise Data Governance Policy v4.2 §3.1 (read-only internal doc)"
+    title: Data Governance Policy v4.2
+  - id: shape
+    resource: "Approved aggregate profiling queries on payments-db read replica (2026-03-15)"
+    title: Production Data Shape Aggregates
+  - id: reqs
+    resource: /03-requirements.md
+    title: Requirements Specification
+x-fde-engagement: payments-modernization
+x-fde-source-revision: payments-api@a3f9c1
+x-fde-confidence: "Policy prohibition and aggregate shape [confirmed]; absence of an existing masking pipeline [inferred] per Security Lead."
+x-fde-owner: "team:payments-eng"
+x-fde-skill: test-data-strategy
+---
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** draft
-**Confidence:** <how well this represents production>
-**Source revision:** <repo>@<short SHA>, or "no repository yet"
+# Test Data Strategy — Multi-Currency Refunds
 
-## Policy position
-**Production data in lower environments:** not permitted `[confirmed: per data policy, J. Okafor 03-14]`
-**Existing masking pipeline:** none
-**Approved synthetic dataset:** none
+## Executive Verdict
+Production data is prohibited in non-production environments `[confirmed]`[^policy], and no approved masking pipeline exists `[inferred: per Security Lead (team:security-arch), 2026-03-14]`. We combine a **seeded synthetic generator** (5k customers / 12k orders matching aggregate prod distributions) with **hand-written edge fixtures** (including pre-change `currency = NULL` rows for AC-3). This dataset covers functional correctness and edge cases, but **cannot validate 40M-row prod latency or pre-2019 archived ledger records** (routed to `verification-plan` and `nfr-validation`).
 
-## Approach
-<Which of the five, and why. Usually two in combination.>
+## Policy & Masking Position
+- **Prod data in lower envs:** Not permitted `[confirmed: Data Governance Policy v4.2 §3.1]`[^policy].
+- **Masking pipeline:** None available `[inferred: per Security Lead (team:security-arch), 2026-03-14]` → pure synthesis selected (zero real PII; masking verification checklist n/a unless pipeline adopted later).
 
-## Shape analysis
-| Aspect | Production | Source |
+## Production Shape Profile
+| Aspect | Production Aggregate | Source | Confidence |
+|---|---|---|---|
+| `orders` row count | ~40M rows | `SELECT COUNT(*)` on read replica | `[confirmed]`[^shape] |
+| Orders per customer | median 2, p99 340, max 4,112 | Aggregate percentile query | `[confirmed]`[^shape] |
+| `postcode` null rate | 3.2% | Null-ratio aggregate | `[confirmed]`[^shape] |
+| `status` values | 7 active, **2 legacy still present** | `GROUP BY status` | `[confirmed]`[^shape] |
+
+## Seeded Dataset & Edge-Case Matrix
+**Generator:** `tools/gen-testdata.py` · **Seed:** `20260326` · **Volume:** 5,000 customers / 12,000 orders (2021–2026 active schema)
+
+| Edge Case | Rationale | Count |
 |---|---|---|
-| `orders` row count | ~40M | `SELECT COUNT(*)` |
-| Orders per customer | median 2, p99 340, max 4,112 | aggregate query |
-| `postcode` null rate | 3.2% | aggregate query |
-| `status` values | 7 active, **2 legacy still present** | `GROUP BY status` |
+| Apostrophes & Unicode/emoji (`O'Brien`, `Müller`) | Escaping & UTF-8 export safety | 80 |
+| Null `postcode` | Matches 3.2% production null rate | 160 |
+| Active-schema rows with `currency = NULL` (2021–2026) | Verifies AC-3 pre-change default (`USD`) | 200 |
+| Legacy `status` enum values | Still present in live `orders` rows | 40 |
+| Extreme-cardinality customer (4,000 orders) | Catches pagination & N+1 regressions | 1 |
 
-## Generated dataset
-**Generator:** `tools/gen-testdata.<ext>` · **Seed:** `20260326` · **Volume:** 5,000 customers / 12,000 orders
+## Environment Reset & Isolation
+- **Reset command:** `./scripts/reset-staging-db.sh --seed 20260326 --tenant-prefix ci-${RUN_ID}` (drops/re-seeds isolated tenant namespace in <20s; runs per CI job without cross-test pollution).
+- **Schema lockstep:** Any Flyway migration updates `tools/gen-testdata.py` in the same PR.
 
-**Deliberate edge cases:**
-| Case | Why | Count |
-|---|---|---|
-| Apostrophe in name | Historic escaping bugs | 50 |
-| Null postcode | 3.2% in production | 160 |
-| Pre-migration format | Migration path coverage | 200 |
-| Legacy `status` values | Still present in prod | 40 |
-| Extreme cardinality customer | Pagination / N+1 | 1 @ 4,000 orders |
-| Unicode + emoji | Encoding path | 30 |
+## What This Does NOT Represent (Feeds `07-verification.md` & `nfr-validation`)
+- **Production scale:** 12k orders vs 40M in production — unsuitable for latency sign-off (`nfr-validation` must qualify staging numbers and use DBA `EXPLAIN` / canary).
+- **Pre-2019 archived ledger schema:** Orders older than 2019 live in a separate cold archive table not modeled by `tools/gen-testdata.py` (out of scope for Release 1 per `/03-requirements.md`, flagged in `verification-plan`).
 
-## What this does NOT represent
-<The honest limits. Feeds the gap list in `07-verification.md`.>
-- No data older than 2019 — pre-migration path is **not** covered by this dataset
-- Volume is 5k customers vs 40M production — not suitable for performance verification
-- No multi-currency records — added in a later phase
+## Gaps and unknowns
+- Free-text `refund_memo` length/character distribution in production is `[unverified]` — owner `team:dba` to run `MAX(LENGTH(refund_memo))` aggregate if memo field enters scope.
 
-## Refresh
-<How to regenerate, and when it must be updated — e.g. on any schema migration.>
+## Related concepts
+- Requirements: [03-requirements.md](/03-requirements.md)
+- NFRs: [03b-nfrs.md](/03b-nfrs.md)
+- Downstream: `verification-plan`, `nfr-validation`
+
+[^policy]: Enterprise Data Governance Policy v4.2 §3.1 (reviewed 2026-03-14).
+[^shape]: Approved aggregate profiling queries run against `payments-db` read replica (2026-03-15).
 ```
 
 ## Common traps
 
-**Copying production data to unblock yourself.** The one shortcut that can end an engagement.
-
-**Data that's too clean.** Uniformly well-behaved synthetic data passes tests that real data fails. The awkward cases are the point.
-
-**Broken referential integrity.** Tests your generator, not the system.
-
-**Uniform cardinality.** Every customer with exactly three orders never finds the pagination bug. Real distributions are long-tailed.
-
-**Unseeded generation.** Flaky tests and bugs that won't reproduce.
-
-**Committing a large dataset instead of the generator.** Unreviewable, and it rots against the schema.
-
-**Not updating it with migrations.** The data silently stops being valid and the tests silently stop meaning anything.
-
-**Overstating coverage.** If there's no pre-migration data, the migration path isn't verified. Say so — `verification-plan` needs it in the gap list.
-
-**Building a masking pipeline that already exists.** Ask first.
-
-**Stop** when one generator (or fixture set) exists, the awkward-case table is filled, and "What this does NOT represent" is written. Do not keep generating.
+- **Copying production data to unblock yourself** — engagement-ending compliance breach.
+- **Self-contradicting coverage tables** (claiming a condition is generated while listing it as unrepresented) or misusing `[confirmed]` for verbal claims.
+- **Skipping masking verification** (non-deterministic tokens, free-text PII, quasi-identifiers) or omitting test-env reset/isolation.

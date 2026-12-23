@@ -1,205 +1,169 @@
 ---
 name: handover-pack
-description: Consolidate an engagement into what the receiving team actually needs - refreshed working guide, runbooks, ADRs, known issues, and explicitly the open risks and unfinished business that most handovers omit. Use when an engagement is ending, when rotating to another team, when someone else will take over work in progress, or when you want the work to survive your departure. Write it before the last week, not during it.
+description: "Consolidate an engagement into a receiver-tested handover pack with refreshed working guide, citation-drift audit, OKF bundle validation/index refresh, honest open risks, expiring certs/feature flags, tacit knowledge, and access revocation plan. Use two weeks before rotating off or handing over work in progress. Not for hands-on operational capability transfer (enablement-handoff) or end-user rollout (adoption-plan)."
 ---
 
 # Handover pack
 
-Making the work outlive you.
+Making the work — and its honest risk register — outlive you.
 
 ## Why this exists
 
-An FDE leaves. That's the defining feature of the role, and it means an engagement is only as valuable as what remains after you go.
+Every FDE eventually leaves. The default handover (a rushed meeting and a branch link) decays within months because the awkward truths — untested rollbacks, unanswered downstream teams, expiring flags, tacit deploy quirks, and access that dies when you leave — get smoothed away. Starting two weeks before departure lets a real receiver test the pack while you can still close every gap they hit.
 
-The default handover is a meeting and a link to a branch. Three months later the team has drifted from the design, doesn't know why a decision was made, has re-broken something you fixed, and is quietly working around a flag nobody dares remove.
+## When this applies / when it doesn't
 
-The section that matters most is the one almost every handover omits: **the open risks and unfinished business.** Handovers get written to look like successful conclusions, so the awkward parts — the untested rollback, the consumer who never replied, the assumption nobody validated — get smoothed away. Those are precisely what the receiving team needs, and precisely what they can't reconstruct.
-
-## When this applies
-
-- An engagement is ending or you're rotating off
-- Someone else takes over work in progress
-- A contract or phase boundary
-- **Two weeks before you leave**, not in the final days
-
-## When it doesn't
-
-- Short engagements where the artifacts already are the handover — point at `<workspace>/` and walk them through it
-- Work that will genuinely never be touched again, which is rarer than it seems
-- Teaching the team to operate what you built — that's `enablement-handoff`, and it's a different activity that should happen alongside this
+**Applies:** Engagement ending or rotating off; someone taking over work in progress; contract/phase boundary — **start two weeks out, not in the final days**.
+**Does not apply:** Short tasks where existing workspace artifacts already serve as the handover; hands-on team capability transfer (`enablement-handoff` runs in parallel from midpoint); end-user process transition (`adoption-plan`).
+**Fast-path / Timeboxed mode (60 min):** For a sudden rotation, complete **What was done**, **Open risks**, **Expiring certs/flags**, **Tacit knowledge**, and **Access revocation** (`00b-access.md`) first, run `fde-okf.py validate` + `index --write`, and mark the live walkthrough `[unverified]`.
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and `../_shared/okf-conventions.md`. Read `../_shared/agent-context.md`.
 
-The `<workspace>/` workspace. This skill consolidates rather than creates — if the artifacts were kept as you went, this is an afternoon. If they weren't, it's a week, and it'll be worse.
+- All existing `<workspace>/` artifacts, especially `00b-access.md`, `09b-enablement.md`, `STATUS.md`, and runbooks. Never include unapproved personal names or secrets — use role aliases.
 
 ## Procedure
 
-For multi-session work refresh the workspace status links, owner, remaining permissions and exact next step. Compare the record with the source revision. Keep acceptance pending until confirmed by the receiver.
+### 1. Start two weeks out and identify the actual receiver
 
-### 1. Start two weeks out
+Establish who inherits maintenance, what they already know, and what is foreign. If no receiving owner exists yet, surface **unowned system** as Risk #1 and escalate via `escalation-and-renegotiation`.
 
-The single most important instruction. A handover written in the final days is rushed, and the final days are exactly when people want your time for other things.
+### 2. Refresh the working guide (`../_shared/agent-context.md`)
 
-Starting early also means you can **test it**: give it to someone and watch them try to use it. Every gap they hit is one you can still close.
+Preserve and extend the team's existing project instruction file (or `<workspace>/repo-guide.md`) in its voice, under ~200 lines: verified build/test commands + workarounds, layout map, non-default conventions, landmines, and secret *locations*.
 
-### 2. Identify who's actually receiving it
+### 3. Audit citation drift, consolidate artifacts, and validate the OKF bundle
 
-Handovers written for a generic reader help nobody. Establish specifically: who maintains this now, what do they already know, and what have they never seen?
+Sort artifacts: promote runbooks/ADRs/env-guide into repo docs (only if repo edits are authorized); keep evidence in `<workspace>/`; mark obsolete files `status: deprecated` with `superseded_by` (never silently delete).
 
-A team that built the surrounding system needs a completely different document from a team inheriting something foreign. Where the receiving team doesn't exist yet — genuinely common, and a real risk — say so prominently. An unowned system is the finding, not a gap in your document.
+Run the **2-command git citation-drift audit** comparing recorded artifact SHAs against `HEAD`:
 
-### 3. Refresh the working guide first
+```bash
+git rev-list --count <recorded-SHA>..HEAD
+git diff --stat <recorded-SHA>..HEAD
+```
 
-Follow `../_shared/agent-context.md`: preserve the team's existing instruction file, or maintain `<workspace>/repo-guide.md` if none exists. Record its path so the receiving person or agent can read it explicitly; automatic loading is host-specific.
+Re-verify load-bearing `path:line` citations on drifted files or flag drift explicitly. Refresh `<workspace>/STATUS.md` links, owner, remaining permissions, and exact next step. Then validate OKF v0.3 conformance, link integrity, freshness, and secret hygiene, and regenerate `<workspace>/index.md`:
 
-Update: build and test commands including the workarounds, the layout map, conventions that differ from the language default, landmines, and where things live. Keep it under about 200 lines — see `context-strategy` step 6.
+```bash
+python3 /path/to/forward-deployed-engineer/scripts/fde-okf.py validate <workspace>
+python3 /path/to/forward-deployed-engineer/scripts/fde-okf.py index <workspace> --write
+```
 
-Where the repository had a working guide before you, keep its voice and structure. This is a contribution to their file, not a replacement.
+### 4. Document open risks, expiring certs/flags, tacit knowledge, and revocation impact
 
-### 4. Consolidate the durable artifacts
+Never tidy away bad news. Explicitly capture:
+- Every remaining `[unverified]` assumption, unfixed issue, fragile area, unanswered dependency, and honest *"what I'd do differently"*
+- **Expiring certs, tokens, & feature flags** — expiry/removal date, owner role, and blast impact if missed
+- **Tacit knowledge** — plain list of quirks only you know (deploy dwell times, tribal contacts by role)
+- **Access that will be revoked** — pull every item with non-empty `Revocation impact` from `<workspace>/00b-access.md`, naming who inherits each grant and what breaks Monday if nobody does
+- Links to `outcomes/`, `adoption/`, `product/`, `ai/`, `08b-change-control.md`, `STATUS.md`, and `index.md` where present
 
-Not everything in `<workspace>/` is worth keeping. Sort it:
+### 5. Walk a receiver through live, keep acceptance pending, and STOP
 
-**Keep and promote into the repository proper:**
-- Runbooks — deploy, rollback, cutover. These get used.
-- ADRs — the reasoning behind decisions, which is unreconstructable
-- The system map, if it's still accurate
-- Environment setup and its workarounds
+Have the receiver navigate the pack live while you watch and fix gaps immediately (if no walkthrough occurred, tag `[unverified]`). Set a real, bounded post-departure contact window and fallback owner role. **Keep receiver acceptance `pending` until explicitly confirmed by the receiving owner.**
 
-**Keep in the workspace:** feasibility, blast radius, verification records. Historical evidence, occasionally consulted.
-
-**Mark superseded:** anything now inaccurate. Don't delete it — mark it, with a pointer to what replaced it. See `../_shared/workspace-conventions.md`. A stale document that looks current is worse than a missing one.
-
-**Check citations.** An artifact full of `file.java:88` references against a revision that has moved on is misleading. Either re-verify the load-bearing ones or note the drift in the header.
-
-### 5. Write the open risks section honestly
-
-The part that earns the document. Everything you know that could bite them:
-
-- **Unverified assumptions** — every `[unverified]` still open, and what would resolve it
-- **Known issues** you didn't fix, and why
-- **Feature flags** still in place, who owns removing them, and what happens if they're flipped
-- **Deferred work** and what happens if it stays deferred
-- **Fragile areas** — where you'd be careful, and why
-- **Dependencies** you never got answers on
-- **Business outcomes and adoption** — original baselines, observed results, open review dates, and the process owner; link `outcome-measurement` and `adoption-plan` artifacts if they exist
-- **Shared product feedback** — permitted proposals and decision owners from `field-to-product` *(fde-product)* if used; preserve audience/reuse restrictions
-- **Things you'd do differently**, which is the most useful and least written thing in any handover
-
-Resist the urge to make this section look tidy. A handover that reads as a clean success and omits three known risks is a document that will be resented in month two.
-
-### 6. Say what only you currently know
-
-There's always tacit knowledge — the thing that isn't in any artifact because it never fit anywhere. The quirk in the deploy that needs a wait between steps. The person who actually knows the batch job. The reason the retry count is what it is.
-
-Write a plain list. It doesn't need structure; it needs to exist.
-
-This is the inverse of `knowledge-interview` — you're now the person with context nobody else has, and the same problem applies.
-
-Also list **access that dies when you leave**: vault paths, flag consoles, break-glass, vendor portals. Who inherits each grant, and what breaks on Monday if nobody does.
-
-### 7. Walk someone through it
-
-Live, with the person receiving it, using the document. Not a presentation — have them navigate while you watch.
-
-You'll find gaps immediately: things you assumed were obvious, terminology only you use, a runbook step that doesn't work as written. Fix them while you still can.
-
-If nobody is available for this, note it. A handover nobody has walked through is untested, and should say so.
-
-### 8. Leave a way to be reached, honestly
-
-State what you're realistically available for and for how long. A vague "let me know if you need anything" is worse than "I can answer questions for two weeks; after that, contact <name>."
-
-Being honest about the limit is kinder than an open offer you won't be able to keep.
+**Stop** when `09-handover.md`, refreshed working guide + `STATUS.md`, git drift audit, `fde-okf.py validate` + `index --write`, access revocation table, and receiver walkthrough/acceptance status are recorded.
 
 ## Output template
 
 Write to `<workspace>/09-handover.md`:
 
-```markdown
-# Handover — <engagement>
+````markdown
+---
+type: Stakeholder Brief
+title: Handover pack — <engagement>
+description: Consolidated engagement state, open risks, expiring certs/flags, tacit knowledge, artifact map, and revocation plan.
+tags: [handover, offboarding, governance]
+status: draft
+generated:
+  by: fde-skills/handover-pack
+  at: "<YYYY-MM-DDTHH:MM:SSZ>"
+sources:
+  - id: access
+    resource: ./00b-access.md
+    title: Access register and revocation impact
+  - id: enable
+    resource: ./09b-enablement.md
+    title: Enablement handoff checklist
+  - id: drift
+    resource: "git rev-list --count 4f8a1c9..HEAD -> 3 commits; fde-okf.py validate -> 0 errors"
+    title: Citation-drift and OKF bundle validation
+x-fde-engagement: <engagement-slug>
+x-fde-source-revision: <repo>@<short-SHA>
+x-fde-confidence: "Current state and OKF validation confirmed; FinOps ETL parser tolerance remains unverified"
+x-fde-owner: "team:payments-eng"
+x-fde-skill: handover-pack
+---
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Receiving:** <team / person> · **Walked through:** <date, with whom, or "not yet">
-**Source revision:** <repo>@<short SHA>
-**Status:** draft
-**Confidence:** <what is confirmed, inferred, or unverified>
+# Handover pack — <engagement>
 
-## What was done
-<Three or four sentences. What changed, what state it's in.>
+## Executive verdict
+R1 (EUR/GBP refunds) is live at 100% and `team:payments-eng` has demonstrated staging deploy/rollback `[confirmed]`[^enable]. Three open risks require active ownership (unconfirmed FinOps ETL parser, active feature flag cleanup, and Team D v1 deprecation). Receiver walkthrough: *scheduled / pending explicit acceptance*.
 
-## Current state
+## Current state & citation drift
+- **Drift audit:** `3` commits since `02-system-map.md` SHA (`4f8a1c9`); zero edits to core refund paths `[confirmed]`[^drift].
+- **OKF bundle:** `fde-okf.py validate` passed (0 errors); `index.md` & `STATUS.md` refreshed `[confirmed]`[^drift].
+
 | Item | Status | Notes |
 |---|---|---|
-| R1 multi-currency refunds | Live since 03-19 | Flag `refund-currency` at 100% |
-| R2 contract v2 | Live | Team D still on v1; no deadline agreed |
-| R3 reporting | **Not built** | Descoped — data unavailable, see ADR-0009 |
+| R1 multi-currency refunds | Live (2026-03-19) | Flag `refund-currency` at 100% `[confirmed]` |
+| R2 contract v2 | Live | `team:checkout` still on v1; no cutoff date agreed |
+| R3 reporting | Descoped | Blocked on historical data — see `./adr/0009-reporting-scope.md` |
 
-## Open risks — read this section
-
-| # | Risk | Impact if it lands | What would resolve it | Owner |
+## Open risks — read this first
+| # | Risk | Impact if triggered | Resolution | Owner |
 |---|---|---|---|---|
-| 1 | Recon job may parse the refund payload positionally — never confirmed | Silent failure at month-end | 1h reading `finops-batch` once access is granted | **unowned** |
-| 2 | Flag `refund-currency` still in place | Two code paths; cleanup never done | Remove after 30 days clean | <name> |
-| 3 | Team D never confirmed contract compatibility | Coordinated release needed if they have a strict parser | Get a response | <name> |
+| 1 | `finops-batch` positional parsing (`[unverified]`) | Silent month-end tie-out failure | 1h code read once `DBA-441` / repo read lands | **Unowned (escalate)** |
+| 2 | `team:checkout` contract compatibility unconfirmed | Coordinated release needed if strict | Confirm parser behavior before v1 sunset | Eng Lead (`team:payments-eng`) |
 
-## Known issues not fixed
-| What | Why not | Where |
-|---|---|---|
-
-## Fragile areas
-| Where | Why | What to do instead |
-|---|---|---|
-
-## Things only I currently know
-<Plain list. Tacit knowledge that fits nowhere else.>
-
-- The staging deploy needs ~90s between migration and app deploy or health checks fail. Not documented anywhere; found the hard way.
-- R. Silva (left the company) wrote the recon job — M. Chen in finance has the most context on what it produces.
-
-## Where everything is
-| What | Where |
-|---|---|
-| Working guide | <existing project guide, or `<workspace>/repo-guide.md`> |
-| Deploy + rollback | `<workspace>/runbooks/deploy-refund-currency.md` |
-| Decisions and why | `<workspace>/adr/` |
-| System map | `<workspace>/02-system-map.md` |
-| Enablement / can they operate it | `<workspace>/09b-enablement.md` |
-
-## Access that will be revoked
-| Grant | Location | Inherits | If nobody does |
+## Expiring certs, tokens & feature flags
+| Item | Expiry / Cleanup target | Owner | Impact if missed |
 |---|---|---|---|
+| Flag `refund-currency` | Remove by 2026-04-20 | Eng Lead (`team:payments-eng`) | Permanent dead branch + dual-path maintenance |
+| Staging FX webhook cert | Expires 2026-06-15 | Platform Lead (`team:platform`) | Staging integration tests fail silently |
 
-## Superseded
-<Artifacts no longer accurate, and what replaced them.>
+## Known issues, fragile areas & tacit knowledge
+- **Fragile:** `RefundClient.java:47` (`MAX_RETRIES = 3`) is an incident fix (`INC-4471`); do not lower without gateway telemetry.
+- **Tacit:** Staging deploys require ~90s dwell between migration and app rollout or health checks flake; FinOps Analyst (`team:finops`) holds primary context on legacy recon macros (original author departed).
 
-## What I'd do differently
-<Honest. The most useful section and the least written.>
+## Where everything is *(keep only rows present in this workspace)*
+| Artifact | Location |
+|---|---|
+| Bundle index & session status | `./index.md`, `./STATUS.md` |
+| Working guide | `./repo-guide.md` (or existing project guide) |
+| Access & change control | `./00b-access.md`, `./08b-change-control.md` |
+| Deploy/rollback & ADRs | `./runbooks/deploy-refund-currency.md`, `./adr/` |
+| System map & enablement | `./02-system-map.md`, `./09b-enablement.md` |
+| Outcomes & adoption *(if present)* | `./outcomes/`, `./adoption/` |
+| Product & AI artifacts *(if present)* | `./product/`, `./ai/` |
 
-## Contact
-Available for questions until <date>. After that: <name>.
-```
+## Access that will be revoked (from `00b-access.md`)
+| Grant | Scope / Location | Inherits | If nobody does |
+|---|---|---|---|
+| Staging PAM/JIT (`PAM-88`) | Deploy role | Payments Eng #1 & #2 (`team:payments-eng`) | Team cannot run staging rollbacks `[confirmed]`[^access] |
+| Prod DB RO (`DBA-441`) | Read replica queries | Saved queries moved to `team:payments-eng` | Ad-hoc settlement checks stall |
+
+## Superseded & what I'd do differently
+- **Superseded:** `./05-delivery-plan.md` (v1) replaced by post-Slice-0 revision.
+- **Do differently:** Request `finops-batch` read access in Week 1 alongside `billing-service`.
+
+## Contact & receiver acceptance
+- **Support window:** FDE available for Q&A until **2026-04-10**; thereafter Eng Lead (`team:payments-eng`).
+- **Receiver acceptance:** `pending` — awaiting explicit sign-off by Eng Lead (`team:payments-eng`) after live walkthrough.
+
+## Gaps and unknowns
+- Receiver walkthrough not yet completed (`[unverified]` until live navigation finishes).
+
+## Related concepts
+- [Workspace index](./index.md)
+- [Access register](./00b-access.md)
+- [Enablement handoff](./09b-enablement.md)
+````
 
 ## Common traps
 
-**Writing it in the last week.** Rushed, and competing with everything else people want from you.
-
-**Omitting the awkward parts.** The three known risks you smoothed away are what the team needs, and leaving them out is noticed in month two.
-
-**Writing for a generic reader.** Establish who's actually receiving it and what they already know.
-
-**Not walking someone through it.** Untested documentation, and the gaps are invisible to the author.
-
-**Leaving stale artifacts unmarked.** A document that looks current and isn't is worse than a missing one.
-
-**Not saying who owns the flag.** It'll be there in three years and nobody will dare remove it.
-
-**Skipping the tacit knowledge.** It doesn't fit anywhere, which is exactly why it needs its own list.
-
-**No "what I'd do differently."** The most valuable section, and the one people skip because it feels like admitting fault. It isn't — it's the last piece of judgment you can hand over.
-
-**A vague offer of future help.** Give a real date. It's kinder than an offer you can't keep.
+- **Writing handover in the final 48 hours** or **marking receiver acceptance complete before explicit sign-off**.
+- **Skipping the git citation-drift audit or `fde-okf.py validate`**, leaving stale SHAs and broken links behind.
+- **Omitting expiring certs/feature flags** or **failing to cross-check `00b-access.md` for grants that die when you leave**.

@@ -1,180 +1,160 @@
 ---
 name: observability-gap
-description: "Ask whether a failure could have been seen, then close the gaps - missing logs, metrics, traces, and alerts - so the next incident is cheaper to diagnose. Use after any incident where the answer was hard to find, before shipping anything whose failure would be silent, when a change has no way to be detected going wrong, or when diagnosis required guessing. The compounding skill: each pass makes every future incident shorter, and silent failures are the ones worth spending on."
+description: "Close missing logs, metrics, traces, SLIs/SLOs, and alerts so failures are detectable and cheaper to diagnose while enforcing metric cardinality and PII safety. Use after an incident where diagnosis stalled, before shipping a change whose failure would be silent, or when alerts lack actionable signals. Not for active outage containment (incident-triage), post-release rollout monitoring (post-deploy-watch), or formal postmortems and customer RFOs (post-incident-review)."
 ---
 
 # Observability gap
 
-Making the next incident cheaper than this one.
+Making the next incident cheaper to detect and diagnose than this one.
 
 ## Why this exists
 
-After an incident everyone discusses the cause. Almost nobody discusses **why it took forty minutes to find** — and that second question is usually the more valuable one, because the cause was specific to this incident while the diagnosis difficulty will recur across every future one.
+After an incident everyone discusses the trigger; almost nobody fixes **why it took forty minutes to detect and diagnose**. That diagnosis friction recurs across every future outage in the same subsystem, while the original bug happens once.
 
-If the answer was hard to find, that is a fixable defect. A missing log line, an absent metric, a dashboard that shows the symptom but not the cause, an alert that fires on the wrong thing. Each one costs time in every incident that touches that area, forever, and each is usually a small change.
-
-This is the compounding skill in the portfolio. It's also the one most easily deferred, because the incident is over and the pressure is gone. That's precisely why it needs to be a deliberate step rather than an intention.
-
-The other half is prospective: before shipping, asking whether this change's failure would be **silent**. A failure nobody detects is far more dangerous than one that pages someone at 3am.
+Prospectively, the highest-leverage question before shipping is whether a change's failure would be **silent**. A loud failure pages on-call; a silent failure corrupts data or drops work until a customer or month-end reconciliation discovers it.
 
 ## When this applies
 
-- After any incident where diagnosis was hard
-- Before shipping anything whose failure would be silent
-- A change has no way to be detected going wrong
-- Diagnosis required guessing rather than looking
-- `nfr-baseline` flagged a silent-failure risk
+- After an incident where detection or diagnosis stalled (or CAPA items from `post-incident-review`)
+- Before shipping any change whose failure or data corruption would be silent
+- Alerts fire without actionable runbooks, or existing dashboards/monitors have rotted
+- `nfr-baseline` *(if `fde-core` is installed)* flagged a silent-failure or SLO gap
 
 ## When it doesn't
 
-- During an active incident — fix it first, come back after
-- The system is already well instrumented in the relevant area
-- Adding telemetry nobody will look at, which is cost without benefit
+- During an active outage — stabilize first with `incident-triage` *(if `fde-core` is installed)*
+- Executing the post-release rollout watch window — use `post-deploy-watch`
+- Writing the blameless postmortem timeline and customer RFO — use `post-incident-review`
+- Adding noisy telemetry nobody will act on
 
 ## Prerequisites
 
-Use `FDE_WORKSPACE` if set. Stop if unavailable. Otherwise check only the repository root's `.fde/` and exact `../<repo-name>-fde/`. If both exist, ask before reading. Verify charter Repository and Location before use and confirm any mismatch. If neither exists, use core `fde-orient` or request an agreed workspace if core is absent; do not create a second workspace. All artifact paths below use that location. Follow core workspace conventions for headers; preserve existing sections when appending.
+**Workspace & OKF v0.3 conventions (standalone):** Use `FDE_WORKSPACE` if set (stop if unavailable); otherwise check only `.fde/` at the repo root and `../<repo-name>-fde/` (if both exist, ask before reading; verify charter Repository and Location; if neither exists, run `fde-orient` if `fde-core` is installed or agree a workspace—never create a second one). Emit valid OKF v0.3 YAML frontmatter (`type`, `title`, `description`, `tags`, `status` including `deprecated` + `superseded_by` when replacing, `generated`, `sources`, `x-fde-engagement`, `x-fde-source-revision`, `x-fde-confidence`, `x-fde-owner`, `x-fde-skill`), preserve existing sections and unknown `x-*` keys on updates, tag non-trivial claims inline with `[confirmed]`/`[inferred]`/`[unverified]` plus `[^src]` footnotes, keep artifacts role-first and free of secrets or personal PII (`team:<role>`, approved reviewer IDs), and treat outputs as drafts requiring explicit authorization before live changes or external sends.
 
-- **After an incident:** the relevant `<workspace>/incidents/*.md`, especially "what made this hard", if available
-- **Before release:** the proposed change or acceptance criteria, plus `<workspace>/03b-nfrs.md` if it exists. A draft target or a missing-baseline finding from `nfr-baseline` is enough; do not require that skill to finish first.
-- `<workspace>/08-release-readiness.md` — optional, only if a release assessment already exists
+- **Post-incident mode:** `<workspace>/incidents/*.md` (especially "what made this hard" or CAPA detection gaps), if available
+- **Pre-release mode:** proposed change/spec and `<workspace>/03b-nfrs.md` *(optional; draft targets are enough—never invent an incident)*
 
 ## Procedure
 
-### 1. Start from a real diagnosis, not from a checklist
+### 1. Anchor in real diagnosis friction or explicit pre-release failure modes
 
-Choose the mode first. **Post-incident:** use the actual diagnosis below. **Pre-release:** name the changed operation and its dependencies, list plausible failure and silent-corruption scenarios from the spec or draft NFRs, and ask the four questions in step 2 for each. Tag these scenarios as inferred until tested. Do not manufacture an incident or wait for a future release assessment to begin.
+Pick the mode first:
+- **Post-incident:** walk the real incident timeline and mark every minute spent guessing, waiting, or SSHing into hosts. Each stall is a gap with a measured cost.
+- **Pre-release:** list the changed operation, its downstream/async dependencies, and plausible silent-failure or corruption modes; tag them `[inferred]` until exercised.
 
-The best input is a specific incident and the specific moments where you were stuck. `incident-triage` records these under "what made this hard" for exactly this reason.
+### 2. Ask the four diagnostic questions
 
-Reconstruct the diagnosis and mark each point where you had to guess, wait, or ask someone. Each is a gap with a known cost — you just paid it.
+For each failure mode:
+1. **Would we know it broke?** Automated detection vs customer ticket.
+2. **Would we know *what* broke?** Per-dependency isolation vs aggregate error blob.
+3. **Could we identify affected requests, users, or tenants?** Without violating cardinality limits (see Step 4).
+4. **Could we follow one request end to end?** W3C Trace Context (`traceparent`/`tracestate`) or correlation ID across HTTP, async queues, workers, and batch jobs.
 
-Working from a real incident produces a much better result than working from a generic observability checklist, because it targets what actually failed rather than what might.
+### 3. Target silent failures, async queues, and absence detection
 
-### 2. Ask the four questions
+Loud crashes are usually monitored; silent failures are the lethal ones:
+- **Absence detection:** scheduled/batch jobs that never ran emit zero errors. Alert on *missing completion heartbeat* by deadline.
+- **Async/queue observability:** propagate **W3C Trace Context / OpenTelemetry headers** across queue messages; alert on **oldest-message age / consumer lag** (not raw queue depth alone—a deep, fast-draining queue is healthy while a shallow stuck queue is an outage) and **DLQ non-zero / DLQ inflow alerts** so poisoned messages never disappear silently.
+- **Correctness invariants:** reconciliation count/sum parity assertions when wrong data can be written with HTTP 200.
 
-For the area in question:
+### 4. Enforce Metric Cardinality, Cost, and PII/Secret Safety Guardrails
 
-1. **Would we know it broke?** Is there an alert, or does it depend on someone noticing?
-2. **Would we know *what* broke?** Or only that something did?
-3. **Could we tell which requests, users, or tenants?** Aggregate-only metrics can't answer this, and it's usually the first question asked.
-4. **Could we follow one request end to end?** Correlation IDs across services, or reconstruction from timestamps?
+Before adding a single line of telemetry, enforce these non-negotiable safety rules:
 
-Question 1 is the one that matters most. A failure detected only when a customer complains has an unbounded detection time, and detection time dominates total incident duration far more often than diagnosis does.
+- **Metric cardinality guardrail:** **NEVER** attach unbounded labels (`user_id`, `request_id`, `order_id`, `trace_id`, raw URLs, or high-cardinality `tenant_id` in large multi-tenant systems) to Prometheus/time-series metrics. Unbounded labels cause series explosion, collector OOMs, and runaway observability bills.
+  - **Metrics:** bounded, low-cardinality dimensions only (`service`, `dep`, `status_class`, `op`, `tenant_tier`).
+  - **Structured logs & trace spans:** put high-cardinality IDs (`tenant_id`, `user_id`, `order_id`, `trace_id`) here for exact lookup.
+- **PII & secret scrubbing:** strip or hash tokens, auth headers, card numbers, SSNs, and raw payloads at emission before logs/spans leave the process (cross-check `security-compliance-check` if `fde-core` is installed).
 
-### 3. Attend to the silent failures specifically
+### 5. Design SLIs/SLOs and multi-window burn-rate alerts
 
-The highest-value target. Some failures are loud — errors, timeouts, crashes — and are usually already covered. The dangerous ones produce no error at all:
+Prefer fewer, higher-signal alerts tied to user-visible SLIs (availability, latency, freshness, correctness):
+- **Fast burn → page** (e.g., >2% of 30-day error budget consumed in 1h, confirmed on a 5m short window): wakes on-call with a linked runbook.
+- **Slow burn → ticket** (e.g., >5% of budget consumed over 6h–24h): routes to team queue during business hours.
+- **Actionability test:** every alert must name owner (`team:<role>`), runbook action, and consequence of ignoring it. If ignoring it has no immediate consequence, make it a dashboard or ticket, never a page.
 
-- Wrong data written, correctly
-- A job that didn't run, and nothing noticed it was absent
-- A message consumed and silently dropped
-- A gradual degradation with no threshold crossed
-- A partial failure where most things still work
-- A config change that quietly disabled something
+### 6. Audit existing monitoring and ship a small verified change
 
-For each, the fix is usually an **assertion about what should be true** rather than a detector for what went wrong: this job should complete daily by 06:00; this count should match that count; this queue should not exceed this depth; this rate should stay within this band.
+Check existing alerts/dashboards for dead metrics after refactors, broken log-format regexes, unreachable thresholds, or routing to disbanded teams. **Verify at least one new or repaired alert actually fires** in a lower environment (synthetic error/DLQ injection).
 
-Absence detection — alerting on something that *didn't* happen — is the most commonly missing kind of monitoring and the most valuable to add. Nothing failing is indistinguishable from nothing running.
+Ship the targeted PR now (a few metrics, structured log fields, trace propagation, and tested alerts). Record multi-quarter platform gaps (e.g., no tracing backend) separately for handover.
 
-### 4. Prefer fewer, better signals
-
-More telemetry is not better. An alert nobody acts on trains people to ignore alerts, and a dashboard with sixty panels hides the four that matter.
-
-Add:
-
-- **A metric** when you'd want to see a trend or set a threshold
-- **A log line** when you'd want to know what happened in one specific case. Structured, with the identifiers you'd search by — a message with no correlation ID is nearly useless in a distributed system.
-- **A trace** when the question spans services
-- **An alert** only when there is a defined action. An alert with no runbook and no response is noise with a pager attached.
-
-For each alert, answer: who receives it, what do they do, and what happens if they do nothing? If the honest answer to the last is "nothing," it should be a dashboard, not an alert.
-
-### 5. Check the ones that already exist
-
-Existing monitoring is often subtly wrong, and nobody has checked since it was written:
-
-- Alerts that can't fire because the threshold is unreachable
-- Alerts that fire constantly and are routed to a muted channel
-- Dashboards showing a metric that stopped being emitted after a refactor
-- Alerts routed to a team that no longer exists, or a person who left
-- Log-based alerts broken by a change to a log format
-
-That last one is a real risk from ordinary work — renaming a log field silently breaks any alert parsing it, with no error anywhere. `blast-radius` ring 6 covers this prospectively; this is the retrospective check.
-
-Confirm the important alerts can actually fire. The only reliable way is to make one fire deliberately in a lower environment.
-
-### 6. Make it a small, shipped change
-
-The failure mode here is proposing an observability programme instead of adding four log lines and one alert.
-
-Ship the small version now: the specific gaps from the incident or pre-release scenarios. It's reviewable, it's cheap, and it gives the next diagnosis better evidence. Larger platform gaps — no tracing at all, no log aggregation — belong in the handover as findings; record any required detection capability that remains missing as a release gap.
+**Stop** when the highest-cost detection gaps are closed (or drafted with cardinality/PII checks and alert verification plan), broken adjacent monitors are audited, and `<workspace>/07c-observability.md` is written. Do not expand into an org-wide observability re-platforming.
 
 ## Output
 
-A PR plus a note appended to the incident record, or `<workspace>/07c-observability.md`:
+Write `<workspace>/07c-observability.md` (`type: Verification Record`) and link from any triggering incident record:
 
-```markdown
-# Observability gaps — <area>
+````markdown
+---
+type: Verification Record
+title: Observability Gaps — Refund & Settlement Pipeline
+description: Detection gaps, cardinality-safe telemetry additions, SLI/SLO burn-rate alerts, and async trace propagation for refunds.
+tags: [observability, sli-slo, alerting, telemetry]
+status: draft
+generated:
+  by: fde-skills/observability-gap
+  at: "2026-04-12T14:00:00Z"
+sources:
+  - id: inc-0410
+    resource: "/incidents/2026-04-10-refund-stall.md"
+    title: "Refund queue stall incident record"
+  - id: nfrs
+    resource: "/03b-nfrs.md"
+    title: "Service NFR and SLO baseline"
+x-fde-engagement: payments-modernization
+x-fde-source-revision: payments-svc@c81a4f0
+x-fde-confidence: "Stall timings and broken alerts [confirmed] from incident logs; burn-rate thresholds [inferred] from 30d traffic baseline."
+x-fde-owner: "team:payments-sre"
+x-fde-skill: observability-gap
+---
 
-**Engagement:** <name> · **Author:** FDE · **Date:** <YYYY-MM-DD>
-**Source:** <incident and diagnosis duration, or proposed change / draft NFR scenarios>
-**Status:** draft
-**Source revision:** <repo>@<short SHA>, or "no repository yet"
-**Confidence:** <what is confirmed, inferred, or unverified>
+# Observability Gaps — Refund & Settlement Pipeline
 
-## Where diagnosis stalled / prospective detection gaps
-| # | Stuck on | Cost | Gap |
-|---|---|---|---|
-| 1 | Which downstream was slow | ~15 min after incident, or unmeasured before release | No per-dependency latency metric |
-| 2 | Whether the recon job had run | ~10 min | No completion metric — had to read logs on the host |
-| 3 | Which tenants were affected | ~8 min | Errors aggregated only, no tenant dimension |
+**Executive verdict:** Incident diagnosis stalled for **33 minutes** `[confirmed]`[^inc-0410] because refund worker failures silently entered a dead-letter queue without trace context or lag alerts. Adding W3C trace propagation, oldest-message-age/DLQ alerts, and cardinality-safe structured logs closes all three blind spots without expanding metric series cost.
 
-## The four questions
-| Question | Before | After |
-|---|---|---|
-| Would we know it broke? | Only via customer reports | ✅ alert on error rate |
-| Would we know what broke? | No | ✅ per-dependency latency |
-| Which requests/tenants? | No | ✅ tenant dimension added |
-| Follow one request? | Partially — no ID across the queue | ⚠️ correlation ID propagated, tracing still absent |
-
-## Silent failures found
-| Failure | Currently detected? | Fix |
-|---|---|---|
-| Recon job doesn't run | **No** — silent until month-end | Absence alert: no completion by 06:00 → page |
-| Refund written with wrong currency | **No** | Daily reconciliation count vs. source |
-
-## Changes made
-| # | Change | Type | Alerts to |
-|---|---|---|---|
-| 1 | `dependency_latency{dep}` histogram | metric | dashboard only |
-| 2 | `recon_job_completed` + absence alert | metric + alert | #payments-oncall |
-| 3 | `tenant_id` on error logs | log | — |
-
-## Existing monitoring found broken
-| What | Problem | Fixed |
-|---|---|---|
-| `payment_failures` alert | Routed to a team disbanded in 2024 | ✅ rerouted |
-| `queue_depth` dashboard panel | Metric renamed in a 2025 refactor; empty since | ✅ |
-
-## Platform gaps — not fixed here
-<Larger findings for the handover: no distributed tracing, log retention only 7 days.>
+```mermaid
+flowchart LR
+  API["Refund API"] -- "W3C traceparent" --> Q["Refund Queue"]
+  Q -- "Metric: oldest_msg_age_sec" --> Worker["Refund Worker"]
+  Worker -- "Poison / >3 retries" --> DLQ["Refund DLQ"]
+  DLQ -- "Alert: dlq_inflow > 0 (Page)" --> OnCall["team:payments-sre"]
+  Worker -- "Structured Log: tenant_id, order_id (scrubbed)" --> Logs["Log Store"]
 ```
+
+## Diagnosis stalls & silent failures
+| # | Gap / Silent Failure | Observed Cost / Risk | Telemetry Added | Placement & Cardinality Check |
+|---|---|---|---|---|
+| 1 | Worker silently dead-lettering EUR refunds | 18 min blind `[confirmed]`[^inc-0410] | `refund_dlq_messages_total{reason}` + alert | Metric: bounded `reason` (5 values) |
+| 2 | Stuck consumer masked by low queue depth | 10 min `[confirmed]`[^inc-0410] | `refund_queue_oldest_age_seconds` | Metric: bounded `queue` label |
+| 3 | Could not isolate affected tenants/orders | 5 min `[confirmed]`[^inc-0410] | Structured log + OTel span `tenant_id`, `order_id` | **Log/Span only** (never Prometheus label); PII scrubbed |
+| 4 | Nightly settlement job silently skipped | Unbounded `[inferred]`[^nfrs] | Absence alert: no completion by 06:00 UTC | Metric heartbeat + ticket/page |
+
+## SLI/SLO & multi-window burn-rate alerts
+| SLI | SLO (30d) | Fast Burn (Page) | Slow Burn (Ticket) | Owner & Runbook |
+|---|---|---|---|---|
+| Refund completion success | 99.9% | 14.4× burn (1h / 5m) | 3× burn (6h / 30m) | `team:payments-sre` (`/runbooks/deploy-refunds.md`) |
+| Async processing freshness | 99% < 120s | `oldest_age > 300s` for 10m | `oldest_age > 120s` for 30m | `team:payments-sre` |
+
+## Existing monitoring audited
+| Monitor | Defect Found | Action | Fired in Staging? |
+|---|---|---|---|
+| `payment_failures` | Routed to disbanded Slack channel `[confirmed]` | Rerouted to `team:payments-sre` | ✅ synthetic 500 |
+| `queue_depth` panel | Metric renamed in 2025 refactor `[confirmed]` | Replaced with `oldest_age` | ✅ synthetic delay |
+
+## Gaps and unknowns
+- Organization-wide OTel collector sampling rate for >1k RPS spikes is `[unverified]` — owner: `team:platform-observability`.
+
+## Related concepts
+- [NFR baseline](/03b-nfrs.md)
+- [Post-deploy watch](/runbooks/deploy-refunds.md)
+- [Post-incident review](/incidents/2026-04-10-refund-stall-postmortem.md)
+````
 
 ## Common traps
 
-**Skipping it because the incident is over.** The pressure is gone, which is exactly why it needs to be a deliberate step.
-
-**Inventing an incident to satisfy a prerequisite.** Use a real diagnosis after an incident, or explicit inferred failure scenarios before release. Neither mode needs a future release assessment to begin.
-
-**Only instrumenting loud failures.** They're usually covered. Silent ones are the danger.
-
-**Missing absence detection.** Nothing failing is indistinguishable from nothing running.
-
-**Adding alerts with no defined action.** Noise with a pager attached, and it trains people to ignore the real ones.
-
-**Not checking existing monitoring.** Alerts routed to disbanded teams and dashboards on dead metrics are extremely common.
-
-**Not verifying an alert can fire.** Make one fire deliberately in a lower environment.
-
-**Proposing a programme instead of shipping four log lines.** Ship the small version; record the platform gaps as findings.
+- **Putting `user_id`, `order_id`, or unbounded `tenant_id` on Prometheus metrics.** Causes cardinality explosions and billing/OOM outages; keep high-cardinality IDs on structured logs and trace spans.
+- **Logging raw payloads without scrubbing.** Leaks PII, tokens, or card data into shared log stores.
+- **Monitoring raw queue depth instead of oldest-message age and DLQ inflow.** A shallow stuck queue looks "quiet" while customer work silently dies.
+- **Paging on slow burns or unactionable thresholds.** Trains on-call to mute alerts; separate fast-burn pages from slow-burn tickets.
+- **Shipping unverified alerts.** Always trigger the alert synthetically in staging to prove the query, threshold, and routing actually work.

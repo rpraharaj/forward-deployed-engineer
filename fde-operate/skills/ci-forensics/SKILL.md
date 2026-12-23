@@ -1,185 +1,182 @@
 ---
 name: ci-forensics
-description: Diagnose a red, flaky, or slow pipeline by identifying the failure class first - genuine break, flake, environment drift, ordering dependency, or resource contention - before attempting fixes, and distinguishing making it green from making it right. Use when the build is failing, when tests pass locally but not in CI, when a suite is intermittently red, when the pipeline is too slow to be useful, or when someone says "just re-run it". A pipeline nobody trusts provides no signal, which is worse than having no pipeline.
+description: "Diagnose a red, flaky, or slow CI/CD build or test pipeline by classifying the failure first—genuine break, flake, environment drift, ordering dependency, resource contention, floating upstream drift, or poisoned cache—before fixing. Use when CI builds fail, tests pass locally but fail in CI, suites flake, or 'just re-run it' is normal. Not for ETL/data pipelines (data-pipeline-work), live outages (incident-triage), or building CI from scratch."
 ---
 
 # CI forensics
 
-Getting the pipeline back to meaning something.
+Getting the CI/CD build and test pipeline back to meaning something.
 
 ## Why this exists
 
-A flaky pipeline is worse than no pipeline. Once "just re-run it" becomes the standard response to a red build, the suite has stopped being a signal — and the genuine failure it eventually catches gets re-run away like all the others.
+A flaky CI/CD pipeline is worse than no pipeline. Once "just re-run it" becomes the standard response to a red build, the suite stops being a signal—and the genuine regression it catches gets re-run away like all the others.
 
-Teams reach this state gradually and rarely climb out, because each individual re-run is cheaper than each individual investigation. The economics only look right locally.
-
-An FDE lands in this often, and has a specific advantage: no accumulated tolerance for it. You haven't learned which failures to ignore, which means you notice that the team has learned to ignore them.
-
-The main discipline is diagnosing the **class** of failure before fixing anything. The classes look identical from the outside — a red build — and have completely different causes and fixes.
+The core discipline is diagnosing the **failure class** before touching code or CI config. All seven classes present identically from the outside—a red job—yet require opposite fixes.
 
 ## When this applies
 
-- The build is failing and the cause isn't obvious
-- Tests pass locally, fail in CI
-- Intermittent red builds
-- The pipeline is too slow to be useful
-- "Just re-run it" has become normal
+- A CI/CD build or test pipeline is failing and the root cause is unclear
+- Tests pass locally but fail in CI
+- Builds or test suites fail intermittently ("just re-run it" is normal)
+- The pipeline is too slow to give timely developer feedback
 
 ## When it doesn't
 
-- A single obvious failure with a clear cause — just fix it
-- Production is broken — that's `incident-triage`
-- You need to build a pipeline that doesn't exist yet
+- A single obvious compile or test failure with a clear cause — fix it directly
+- An ETL, streaming, or analytics pipeline failure — use `data-pipeline-work` *(if `fde-data` is installed)*
+- Production is broken — use `incident-triage` *(if `fde-core` is installed)*
+- No CI/CD pipeline exists yet — design and build one first
 
 ## Prerequisites
 
-Use `FDE_WORKSPACE` if set. Stop if unavailable. Otherwise check only the repository root's `.fde/` and exact `../<repo-name>-fde/`. If both exist, ask before reading. Verify charter Repository and Location before use and confirm any mismatch. If neither exists, use core `fde-orient` or request an agreed workspace if core is absent; do not create a second workspace. All artifact paths below use that location. Follow core workspace conventions for headers; preserve existing sections when appending.
+**Workspace & OKF v0.3 conventions (standalone):** Use `FDE_WORKSPACE` if set (stop if unavailable); otherwise check only `.fde/` at the repo root and `../<repo-name>-fde/` (if both exist, ask before reading; verify charter Repository and Location; if neither exists, run `fde-orient` if `fde-core` is installed or agree a workspace—never create a second one). Emit valid OKF v0.3 YAML frontmatter (`type`, `title`, `description`, `tags`, `status` including `deprecated` + `superseded_by` when replacing, `generated`, `sources`, `x-fde-engagement`, `x-fde-source-revision`, `x-fde-confidence`, `x-fde-owner`, `x-fde-skill`), preserve existing sections and unknown `x-*` keys on updates, tag non-trivial claims inline with `[confirmed]`/`[inferred]`/`[unverified]` plus `[^src]` footnotes, keep artifacts role-first and free of secrets or personal PII (`team:<role>`, approved reviewer IDs), and treat outputs as drafts requiring explicit authorization before live changes or external sends.
 
-- `<workspace>/01-environment.md` — a working local build, so you can compare against CI
-- Access to CI logs and history. Build history is the primary evidence here.
+- `<workspace>/01-environment.md` *(optional)* — working local build for local-vs-CI comparison
+- CI build logs and recent run history (minimum 20–50 runs if available)
 
 ## Procedure
 
 ### 1. Classify the failure before fixing anything
 
-Five classes. They present identically and have nothing else in common.
+Seven classes present identically as a red build and need completely different fixes:
 
 | Class | Signature | Fix direction |
 |---|---|---|
-| **Genuine break** | Fails consistently, same point, correlates with a change | Fix the code |
-| **Flake** | Same commit passes and fails | Find the nondeterminism |
-| **Environment drift** | Passes locally, fails in CI; or worked last week | Align the environments |
-| **Ordering dependency** | Fails only in some run orders or in parallel | Isolate the shared state |
-| **Resource contention** | Fails under load; timeouts; more common on busy days | Resource limits |
+| **Genuine break** | Fails deterministically on the same assertion; correlates with a commit | `git bisect` and fix the regression |
+| **Flake** | Same commit SHA both passes and fails across runs | Eliminate nondeterminism (time, RNG, async wait) |
+| **Environment drift** | Passes locally, fails in CI; or broke without code changes | Align toolchain, locale/TZ, OS, and env vars |
+| **Ordering dependency** | Passes alone, fails in suite or under parallel/shuffled order | Isolate shared static, DB, or filesystem state |
+| **Resource contention** | OOMs, socket/lock timeouts, spikes during busy CI windows | Bound concurrency, size runners, fix leaks |
+| **Floating upstream drift** | Unchanged commit breaks after external update (`:latest`, unpinned Actions `@v4`, Docker Hub `429`) | Pin digests/SHAs, mirror base images, lock deps |
+| **Poisoned cache / runner** | Fails only on specific self-hosted runners or clears on cache bust | Invalidate/key cache properly; make runners ephemeral |
 
-The distinguishing question for a flake: **does the same commit both pass and fail?** That's the definitive test, and it's usually answerable from build history in a minute.
+The fastest split: **does the exact same commit SHA both pass and fail?** Read build history first—staring at one log hides rate, clustering, and runner correlation.
+
+### 2. Reproduce with targeted commands
+
+Choose the reproducer that matches your leading hypothesis:
 
 ```bash
-# Re-run the same commit a few times — flakes surface fast
-for i in 1 2 3 4 5; do <test command> >/dev/null 2>&1 && echo "$i pass" || echo "$i FAIL"; done
+# 1. Flake rate on an unchanged commit (5–10 stress runs)
+for i in $(seq 1 5); do <test-cmd> >/dev/null 2>&1 && echo "$i pass" || echo "$i FAIL"; done
+
+# 2. Genuine regression — pinpoint the exact introducing commit
+git bisect start HEAD <last-known-good-sha> && git bisect run <fast-test-cmd>
+
+# 3. Ordering dependency — randomize or reverse test order
+pytest --randomly-seed=last            # Python (pytest-randomly)
+go test -count=5 -shuffle=on ./...     # Go
 ```
 
-### 2. Read the build history, not just the latest failure
+Check build history for: onset timestamp vs commits/infra changes, failure rate (5% vs 60%), test clustering, and correlation with runner host or time of day.
 
-The most informative source, and routinely skipped in favour of staring at one log.
+### 3. Diff local vs CI with the three-layer version-pin survey
 
-- When did this start failing? Correlate with commits, dependency updates, and infrastructure changes.
-- Is it every run, or a percentage? Estimate the rate — a 5% flake and a 60% flake are different problems.
-- Which tests, and do they cluster? Clustering points at shared state.
-- Do failures correlate with time of day, day of week, or agent identity? All point at contention or drift.
+Never conclude a toolchain version is unpinned from dedicated dotfiles alone. Check all **three layers** and record disagreements:
 
-### 3. Find what differs between local and CI
+1. **Dedicated pin files:** `.nvmrc`, `.node-version`, `.python-version`, `.ruby-version`, `.tool-versions`, `.sdkmanrc`, `rust-toolchain.toml`, `global.json`, `.java-version`.
+2. **Manifest version fields + root hoists:** `package.json` (`engines` / root workspace), `pom.xml` (`<java.version>` / parent POM), `*.csproj` (`TargetFramework` / `Directory.Build.props`), `pyproject.toml` (`requires-python`), `go.mod`/`go.work`, `Cargo.toml` (`[workspace.package]`), `build.gradle*` (`gradle/libs.versions.toml`).
+3. **CI workflow toolchain setup:** matrix keys (`node-version:`, `java-version:`, `rust:`), setup actions (`setup-node`, `setup-java`, `setup-python`), and container image tags/digests.
 
-Where it passes locally and fails in CI, something differs. It's almost always in this list:
+Also diff: env vars absent in CI, UTC/`C` locale vs local TZ, CPU/RAM/disk limits, restricted CI network egress, filesystem case sensitivity (macOS vs Linux), and stale local incremental build artifacts vs CI clean checkout.
 
-- Toolchain or runtime version — three-layer survey in `fde-core` `_shared/stack-detection.md`. Do not conclude a pin is missing from dedicated files alone.
-- Environment variables present locally, absent in CI
-- Timezone and locale, which CI usually runs as UTC and `C`
-- Available memory, CPU count, and disk
-- Network access, which CI may restrict
-- Test execution order — CI often parallelizes or randomizes
-- Filesystem case sensitivity — macOS local, Linux CI, and a filename that differs only by case
-- Clean checkout versus your incrementally-built local state
+### 4. Isolate nondeterminism and CI infrastructure faults
 
-That last one catches people constantly: a stale artifact locally makes a broken build pass on your machine.
+- **Time / clocks:** `now()` assertions, midnight/DST boundaries, tight timeouts on loaded agents.
+- **State & concurrency:** shared static caches, unreset DBs, temp files, port collisions, thread races on different core counts.
+- **Uncontrolled external calls:** unit tests hitting live sandboxes are a flake source—isolate them with fakes while preserving dedicated integration/contract suites against controlled containers or approved sandboxes.
+- **Floating tags & caches:** replace `:latest` / unpinned GitHub Actions with SHA pins; include lockfile + OS + toolchain hash in cache keys; verify whether self-hosted runners clean `/tmp`, Docker layers, and background processes between jobs.
 
-### 4. For flakes, find the nondeterminism
+### 5. Separate "green now" from "make it right" (quarantine governance)
 
-Flakes come from a short list. Work through it:
+Both modes are legitimate; conflating them destroys pipeline trust:
 
-- **Time** — tests asserting on `now()`, timeouts too tight for a loaded agent, dates crossing midnight or DST
-- **Order** — shared static state, a database not reset, files left behind. Run the suite in reverse or randomized order to confirm.
-- **Concurrency** — races surfacing under parallel execution, or on a machine with a different core count
-- **External dependencies** — unit tests calling uncontrolled services are a flake source. Keep intentional integration and contract tests against controlled local services, containers, or approved sandboxes; bound their timeouts and isolate their data. Classify the suite before changing its dependencies.
-- **Randomness** — unseeded generators. Seed them.
-- **Resource limits** — memory or connection pools sized for a quiet machine
+- **Green now (stopgap):** quarantine the specific flaky test, pin the drifting image/action, or bust the poisoned cache to unblock delivery.
+- **Make it right:** fix the nondeterminism, align versions across all three layers, or make runners ephemeral.
 
-The strongest signal for order dependence is a test that passes alone and fails in the suite. Bisect the suite to find the pair.
+**Quarantine governance:** Never delete coverage or add blanket suite-wide retries (blanket retries turn visible flakes into silent risk). Keep quarantined tests **executing in a non-blocking nightly lane** so bit-rot stays visible and fixes can be verified before re-enabling, and assign every quarantine an explicit owner (`team:<role>`), ticket, and expiry date.
 
-### 5. Distinguish making it green from making it right, and say which
+### 6. Treat slowness as a correctness problem and report verification impact
 
-Both are legitimate. Conflating them is not.
+Profile stage and test durations to find the top 3–5 bottlenecks; parallelize independent shards, split fast PR gates from slower integration suites, and cache dependencies cleanly without deleting test coverage.
 
-- **Green now** — quarantine the flaky test, retry the flaky step, pin the drifting version. Legitimate as a *stated* stopgap when the pipeline is blocking everyone.
-- **Right** — fix the nondeterminism, align the environments, resolve the contention.
+Record the honest reliability state so `verification-plan` and `release-readiness` *(if `fde-core` is installed)* do not treat a green build from a 60%-reliable or heavily quarantined pipeline as release evidence.
 
-Where you take the stopgap, **record it with an owner and a date**. A quarantined test with no removal plan is a permanently reduced test suite, and after enough of them the pipeline is green because it stopped checking.
-
-Never add a blanket retry to make a suite green. It converts a visible flake into an invisible one and destroys the pipeline's value as a signal — the exact failure this skill exists to reverse.
-
-**Stop** when the failure is classified, one class has been treated (fixed or a dated quarantine), and the verification impact is written. A flaky estate can absorb a week; this skill does not.
-
-### 6. Treat slowness as a correctness problem
-
-A pipeline slow enough that people avoid running it has the same effect as an unreliable one.
-
-Find where the time goes — most suites have a small number of dominant contributors. Common wins: parallelize independent tests, cache dependencies, and split fast checks from slower integration checks so feedback arrives early. Replace uncontrolled external calls in unit tests with fakes while preserving dedicated integration coverage and required release gates. Do not delete coverage to improve timing.
-
-Establish what feedback time the team actually needs, and optimize toward that rather than toward an abstract "faster."
-
-### 7. Report the state honestly
-
-If the suite is quarantined heavily, or the flake rate is 30%, that is a **verification finding** and it belongs in `verification-plan` and `release-readiness`. A green build from an untrustworthy pipeline is not evidence, and reporting it as evidence is how a bad change ships with a passing build behind it.
+**Stop** when the failure is classified with primary evidence, at least one dominant class is fixed or placed under governed quarantine (nightly non-blocking lane + owner + expiry date), and the verification impact is recorded in `<workspace>/07b-ci-notes.md`. Do not try to refactor an entire flaky test estate in one pass.
 
 ## Output
 
-Write to `<workspace>/07b-ci-notes.md`:
+Write `<workspace>/07b-ci-notes.md` (`type: Verification Record`):
 
-```markdown
-# CI forensics
+````markdown
+---
+type: Verification Record
+title: CI Forensics — Payments Build & Test Pipeline
+description: Classification, root causes, governed quarantines, and verification impact for the payments CI pipeline.
+tags: [ci-cd, reliability, verification]
+status: draft
+generated:
+  by: fde-skills/ci-forensics
+  at: "2026-04-12T10:30:00Z"
+sources:
+  - id: ci-history
+    resource: "ci://payments-pr-gate/runs/1401-1450"
+    title: "Last 50 PR-gate pipeline runs (2026-04-01 to 2026-04-12)"
+  - id: workflow
+    resource: ".github/workflows/ci.yml"
+    title: "PR build and test workflow"
+x-fde-engagement: payments-modernization
+x-fde-source-revision: payments-svc@9c4e12b
+x-fde-confidence: "Failure rates and Java/cache drift [confirmed] from 50 CI runs; self-hosted runner cleanup behavior [inferred] pending infra audit."
+x-fde-owner: "team:payments-platform"
+x-fde-skill: ci-forensics
+---
 
-**Engagement:** <name> · **Author:** FDE · **Date:** <YYYY-MM-DD>
-**Pipeline:** <name> · **Observation window:** <n> builds, <dates>
-**Status:** draft
-**Source revision:** <repo>@<short SHA>, or "no repository yet"
-**Confidence:** <what is confirmed, inferred, or unverified>
+# CI Forensics — Payments Build & Test Pipeline
 
-## State
-- **Pass rate:** 61% on unchanged commits — **suite is not trustworthy**
-- **Median duration:** 34 min · **Team's needed feedback time:** < 10 min
-- **Quarantined tests:** 7, oldest quarantined 14 months ago
+**Executive verdict:** PR-gate pass rate on unchanged commits was **62%** across 50 runs `[confirmed]`[^ci-history], making green builds unusable as release evidence. Fixing unpinned base-image drift and a shared static cache lifted reliability to **96%** `[confirmed]`[^ci-history]; two order-dependent reconciliation tests remain quarantined in a non-blocking nightly lane until 2026-05-01.
+
+```mermaid
+flowchart LR
+  Red["Red CI Run"] --> SameSHA{"Same SHA passes & fails?"}
+  SameSHA -- Yes --> FlakeCheck{"Runner or Cache specific?"}
+  FlakeCheck -- Yes --> Poison["Poisoned Cache / Runner"]
+  FlakeCheck -- No --> Nondet["Flake / Ordering / Contention"]
+  SameSHA -- No --> CodeChange{"Correlates with commit?"}
+  CodeChange -- Yes --> Genuine["Genuine Break (git bisect)"]
+  CodeChange -- No --> Drift["Env Drift or Floating Tag"]
+```
+
+## Pipeline state & 3-layer version survey
+- **Pass rate (unchanged SHA):** 62% → 96% `[confirmed]`[^ci-history] · **Median duration:** 31 min (target < 10 min)
+- **Version pins:** Layer 1 none; Layer 2 `pom.xml:18` `<java.version>21</java.version>` `[confirmed]`; Layer 3 `.github/workflows/ci.yml:22` used `eclipse-temurin:latest` (drifted to 22) `[confirmed]`[^workflow] → pinned to digest.
 
 ## Failures by class
-| Class | Count | Examples | Status |
+| Class | Count (50 runs) | Evidence / Example | Mode & Status |
 |---|---|---|---|
-| Flake | 12 | `OrderSyncTest` — order dependence | 4 fixed, 8 open |
-| Environment drift | 1 | Agent had Java 17, build needs 21 | fixed — pinned in CI config |
-| Ordering | 3 | Shared static cache not reset | fixed |
-| Resource contention | 2 | Timeouts on busy agents | mitigated — timeout raised |
-| Genuine | 1 | Real null-handling regression | fixed |
+| Floating upstream drift | 9 | `eclipse-temurin:latest` + Docker Hub `429` `[confirmed]`[^workflow] | Right — pinned digest & mirror |
+| Ordering dependency | 6 | `OrderCache` static state in `OrderSyncTest` `[confirmed]` | Right — reset in `@AfterEach` |
+| Poisoned cache / runner | 3 | Stale `.m2` cache on `runner-04` `[inferred]`[^ci-history] | Green now — cache key + lockfile hash |
+| Genuine break | 1 | Null currency regression (`git bisect` → `7a1b3c`) `[confirmed]` | Right — fixed |
 
-## Root causes
-| # | Cause | Tests affected | Fix | Done |
+## Governed stopgaps & verification impact
+| Item | Non-blocking lane | Owner | Remove by | Verification gap |
 |---|---|---|---|---|
-| 1 | Static `OrderCache` not reset between tests | 3 | Reset in teardown | ✅ |
-| 2 | `PaymentTest` calls a real sandbox API | 1 | Replaced with a fake | ✅ |
-| 3 | Unseeded random in fixture builder | 2 | Seeded | ✅ |
+| `ReconciliationBatchTest` (2 cases) | `nightly-quarantine.yml` | `team:payments-core` | 2026-05-01 | Reconciliation batch coverage absent from PR gate |
 
-## Stopgaps in place
-| What | Why | Owner | Remove by |
-|---|---|---|---|
-| `ReconciliationTest` quarantined | Order-dependent, needs restructure | <name> | <date> |
+## Gaps and unknowns
+- Self-hosted runner `/tmp` cleanup policy between jobs is `[unverified]` — owner: `team:infra-ci`.
 
-## Verification impact
-Before this work the suite could not be used as release evidence (61% pass on unchanged
-commits). Now at 97%. The 7 quarantined tests mean **reconciliation logic is not covered**
-by CI — recorded as a gap in `07-verification.md`.
-```
+## Related concepts
+- [Environment guide](/01-environment.md)
+- [Verification plan](/07-verification.md)
+- [Release readiness](/08-release-readiness.md)
+````
 
 ## Common traps
 
-**Fixing before classifying.** Five classes, identical symptoms, unrelated fixes.
-
-**Staring at one log instead of reading history.** History tells you when it started and how often.
-
-**Blanket retries.** Converts a visible flake into an invisible one and finishes off the pipeline's value.
-
-**Quarantining with no owner or date.** A permanently reduced suite that's green because it stopped checking.
-
-**Not saying which mode you're in.** Green-now and right are both legitimate; conflating them isn't.
-
-**Ignoring slowness.** A suite people avoid has the same effect as one they don't trust.
-
-**Treating every network test as a defect.** Uncontrolled external calls in unit tests need isolation; intentional integration and contract tests still protect real boundaries and must retain their coverage.
-
-**Treating a green build from an untrusted pipeline as evidence.** It isn't, and `release-readiness` needs to know.
+- **Fixing before classifying.** Seven classes share one symptom (red build) and have unrelated fixes.
+- **Checking only `.nvmrc` / `.tool-versions` for pins.** Always run the three-layer survey (dotfiles, manifests + root hoists, CI setup actions).
+- **Blanket retries.** Converts a visible flake into silent risk and destroys pipeline signal.
+- **Silent quarantine.** Deleting or skipping tests without a non-blocking nightly lane, owner, and expiry date permanently erodes coverage.
+- **Treating an untrusted green build as release evidence.** Always report the true pass rate and quarantined coverage gaps downstream.

@@ -1,193 +1,151 @@
 ---
 name: contract-design
-description: Design an API, event, or schema contract with compatibility as the primary concern - versioning strategy, backward compatibility, migration path for existing consumers, and failure semantics - plus a consumer impact list. Use when creating or changing anything that crosses a team boundary, when adding a field to a published response or event, when consumers exist outside your repository, or when someone asks how to version an API. Once consumers exist you do not control, the contract stops being a design problem and becomes a coordination problem.
+description: "Design a published API, event, outbound webhook, or schema contract as the producer—covering compatibility rules, versioning lifecycle, async/webhook semantics, rate limits, idempotency, and CI breaking-change gates. Use when publishing or changing an interface consumed outside your repo, adding fields to shared payloads, or planning API deprecation. Not for consuming an external system you do not control (integration-adapter) or caller mapping only (blast-radius)."
 ---
 
 # Contract design
 
-Designing something other people depend on.
+Designing a published interface other teams and external consumers depend on.
 
 ## Why this exists
 
-An internal interface can be changed by editing every caller. A published contract cannot, and the moment consumers exist outside your repository the constraints change completely: you no longer control when they upgrade, whether they upgrade, or in some cases who they are.
-
-The characteristic mistake is designing a contract as though it were an internal interface — shaped for the current implementation, with no versioning story — and discovering the constraint when the first breaking change is needed. By then the options are all expensive.
-
-An FDE hits this specifically because you often can't see the consumers. `blast-radius` ring 4 is the hardest ring to establish from inside one repository, and contracts are exactly where an unknown consumer hurts.
+An internal interface changes in one PR; a published contract becomes a coordination problem the moment consumers live outside your repository. You no longer control when—or whether—they upgrade. Designing a contract around internal domain models without versioning, operational guarantees, or automated compatibility checks locks in permanent technical debt or silently breaks partners.
 
 ## When this applies
 
-- Creating or changing an API, event, message, or shared schema
-- Adding a field to a published response or event payload
-- Consumers exist outside your repository
-- "How should we version this?"
-- Anything crossing a team boundary
+- Publishing or modifying a REST/gRPC API, event topic, outbound webhook, or shared schema as the **producer/publisher**
+- Adding fields, enum values, or endpoints consumed outside your repository
+- Defining a versioning, deprecation, and retirement lifecycle
 
 ## When it doesn't
 
-- Internal interfaces with all callers in one repository — refactor freely
-- A prototype nobody consumes yet
-- The contract exists and isn't changing — that's `blast-radius`
+- Consuming an external, partner, or legacy system you do not control — use `integration-adapter`
+- Internal interfaces with all callers in one repository — refactor directly
+- Mapping existing callers without changing the contract — use `blast-radius` *(if `fde-core` is installed)*
 
 ## Prerequisites
 
-Use `FDE_WORKSPACE` if set. Stop if unavailable. Otherwise check only the repository root's `.fde/` and exact `../<repo-name>-fde/`. If both exist, ask before reading. Verify charter Repository and Location before use and confirm any mismatch. If neither exists, use core `fde-orient` or request an agreed workspace if core is absent; do not create a second workspace. All artifact paths below use that location. Follow core workspace conventions for headers; preserve existing sections when appending.
+**Workspace & OKF v0.3 conventions (standalone):** Use `FDE_WORKSPACE` if set (stop if unavailable); otherwise check only `.fde/` at the repo root and `../<repo-name>-fde/` (if both exist, ask before reading; verify charter Repository and Location; if neither exists, run `fde-orient` if `fde-core` is installed or agree a workspace—never create a second one). Emit valid OKF v0.3 YAML frontmatter (`type`, `title`, `description`, `tags`, `status` including `deprecated` + `superseded_by` when replacing, `generated`, `sources`, `x-fde-engagement`, `x-fde-source-revision`, `x-fde-confidence`, `x-fde-owner`, `x-fde-skill`), preserve existing sections and unknown `x-*` keys on updates, tag non-trivial claims inline with `[confirmed]`/`[inferred]`/`[unverified]` plus `[^src]` footnotes, keep artifacts role-first and free of secrets or personal PII (`team:<role>`, approved reviewer IDs), and treat outputs as drafts requiring explicit authorization before live changes or external sends.
 
-- `<workspace>/06-blast-radius-*.md` — ring 3 and ring 4 especially. **You need the consumer list before designing.** If ring 4 was not checked, design as if consumers are uncontrollable.
-- `<workspace>/03b-nfrs.md` — data classification determines what may cross the boundary
-- `<workspace>/02b-ownership.md` — who must be coordinated with
+- `<workspace>/06-blast-radius-*.md` *(optional)* — ring 3/4 consumer inventory; if unchecked, assume consumers are uncontrollable
+- `<workspace>/03b-nfrs.md` & `<workspace>/02b-ownership.md` *(optional)* — data classification and coordination owners
 
 ## Procedure
 
-### 1. Establish who consumes it, and how much control you have
+### 1. Classify consumer control before choosing compatibility rules
 
-This determines everything downstream, and the categories behave very differently:
-
-| Consumer type | Control | Implication |
+| Consumer type | Control | Design implication |
 |---|---|---|
-| Same team, same repo | Full | Change freely; this isn't really a contract |
-| Other team, same org | Coordinated | Breaking changes possible with notice and effort |
-| External partner | Contractual | Breaking changes need commercial agreement |
-| Mobile or embedded client | **None** | Old versions live forever. Design for indefinite compatibility. |
-| Unknown | **None, and you can't ask** | Treat as the most constrained case |
+| Other team, same org | Coordinated | Breaking changes possible with notice and telemetry |
+| External partner | Contractual | Breaking changes require SLA/contractual notice |
+| Mobile / embedded client | **None** | Old versions call indefinitely; design additive-forever |
+| Unknown (unchecked ring 4) | **None** | Treat as uncontrollable until telemetry proves otherwise |
 
-The mobile case is the one engineers under-weight. You cannot deploy a fix to an app on someone's phone; a two-year-old client version will still be calling. "Backward compatible until the next release" and "backward compatible indefinitely" are different designs.
+Never assume additive changes are automatically safe: strict JSON validators, positional parsers, and exhaustive enum switches break on new fields or enum values. Document "consumers MUST ignore unknown fields and handle unknown enum values" explicitly.
 
-Where consumers are **unknown** — common, and the honest state after a blast-radius ring 4 you couldn't complete — design as though they're uncontrollable. That's the cost of not knowing, and it's cheaper than the alternative.
+### 2. Define versioning lifecycle and RFC 8594 deprecation headers
 
-### 2. Choose what changes are allowed to be
+Pick one strategy (additive-only, URI `/v2/`, header negotiation, Protobuf/Avro schema evolution, or event-type versioning) and define its **end-of-life contract** up front: overlap duration, retirement traffic gate (e.g., `< 0.1%` for 30 days), per-consumer version observability (`consumer_id` + `api_version` logged), and **RFC 8594 HTTP headers** (`Deprecation`, `Sunset`, and `Link: <migration-url>; rel="sunset"`). Without version telemetry, retiring v1 becomes a blind discovery project (`decommission-plan` if `fde-migration` is installed).
 
-Decide, before designing, which categories of change you're committing to support. Broadly consistent across formats:
+### 3. Specify synchronous operational surfaces & failure semantics
 
-**Usually safe:**
-- Adding an optional field
-- Adding a new endpoint, message type, or enum member *(see below)*
-- Relaxing a validation constraint
+Define these explicitly so consumers do not guess differently:
+- **Pagination:** prefer opaque **cursor pagination** over `offset`/`limit` on mutating datasets (offset drifts and duplicates/skips rows under concurrent writes).
+- **Rate limiting:** return `429 Too Many Requests` with `Retry-After` and `X-RateLimit-Limit` / `X-RateLimit-Remaining` / `X-RateLimit-Reset`.
+- **Idempotency:** specify `Idempotency-Key` header, **TTL** (e.g., 24h), replay behavior (`200`/`201` original result), and **`409 Conflict` or `422 Unprocessable Entity` when the same key is reused with a different request payload**.
+- **Error taxonomy:** distinguish retryable (`429`, `502`/`503`/`504`) from terminal (`400`, `401`, `403`, `409`, `422`), plus timeout budgets and partial-success rules.
 
-**Usually breaking:**
-- Removing or renaming anything
-- Making an optional field required
-- Changing a type or its semantics
-- Tightening validation
-- Changing the meaning of an existing value
+### 4. Specify async/event and outbound webhook contracts
 
-**Adding an enum value deserves its own thought.** It is safe only if consumers are built to tolerate unknown values, and many are not — a strict parser or an exhaustive switch will reject or crash. Whether this is safe is a property of your *consumers*, not of your schema, so it can only be answered by knowing them.
+When publishing asynchronous interfaces, specify both planes explicitly:
+- **Async/event contracts:** delivery guarantee (**at-least-once** requiring consumer idempotency), **ordering & partition key** (e.g., `order_id`), **Schema Registry compatibility mode** (`BACKWARD`, `FORWARD`, or `FULL` transitive), **thin vs fat event** choice (ID + pointer vs self-contained snapshot—watch PII/retention in fat events), and **DLQ / poison-pill contract** (max retries, dead-letter envelope, replay policy).
+- **Outbound webhooks:** **HMAC-SHA256 signature** over raw body + timestamp with **dual-secret rotation window**, replay timestamp tolerance (e.g., `±5 min`), exponential backoff retry schedule (e.g., 24h cap), **receiver fast-ack timeout** (e.g., `2xx` within 5s), and endpoint circuit/auto-pause policy.
 
-The same applies to added fields: additive is safe unless a consumer uses strict schema validation, parses positionally, or round-trips the payload. Check rather than assume — this is the most common way an "obviously safe" change breaks something.
+### 5. Enforce compatibility with automated CI breaking-change linters
 
-### 3. Pick a versioning strategy and state the lifecycle
+A contract documented only in prose drifts immediately. Commit the machine-readable schema (OpenAPI, `.proto`, Avro/JSON Schema) decoupled from internal domain models (never leak internal ORM entities) and gate PRs with automated linters:
+- **OpenAPI:** `oasdiff breaking`
+- **Protobuf / gRPC:** `buf breaking --against '.git#branch=main'`
+- **Avro / JSON Schema:** Schema Registry compatibility check in CI
+- **Consumer-driven:** Pact broker verification where coordinated consumers exist
 
-Options, each with a real cost:
+Check data classification with `security-compliance-check` *(if `fde-core` is installed)* so PII never leaks across boundaries.
 
-| Strategy | Cost |
-|---|---|
-| **No versioning, additive only** | Simple; you can never remove anything |
-| **URI or namespace version** (`/v2/`) | Explicit and visible; doubles surface area while both live |
-| **Header or content negotiation** | Cleaner URLs; harder to see what's in use |
-| **Schema evolution** (Avro, Protobuf) | Strong tooling; requires discipline about field numbering and defaults |
-| **Event type versioning** | New event type alongside the old; consumers migrate independently |
-
-Whichever you choose, define the **lifecycle** explicitly, because this is what people skip: how long does a version live, what triggers deprecation, how much notice do consumers get, and what happens to a consumer that doesn't migrate?
-
-A version with no defined end lives forever. Most organizations have three "current" API versions because nobody ever said when v1 stops.
-
-### 4. Design the failure semantics
-
-Half of a contract, and routinely undocumented — leaving each consumer to guess, differently.
-
-- What errors can this return, and what does each mean?
-- Which are retryable, and which will never succeed?
-- Is the operation idempotent? If a consumer retries after a timeout, what happens? **This is the single most important question in the contract**, and the least often answered.
-- What's the timeout expectation on both sides?
-- What happens on partial success?
-
-An idempotency key mechanism, defined up front, prevents a whole category of duplicate-processing incidents. Retrofitting one later is far harder because consumers have already built retry logic against its absence.
-
-### 5. Be deliberate about what you expose
-
-A contract is a commitment. Everything in it is something you must keep supporting.
-
-- Don't leak internal structure — an entity serialized straight from the domain model couples consumers to your internals, and every refactor becomes a breaking change
-- Don't expose fields consumers don't need. Each is a future constraint.
-- Don't expose sensitive data because it was convenient — every consumer inherits that data and its retention obligations. See `security-compliance-check`.
-- Do include what consumers will obviously need next, if it's cheap. Adding it later is easy; the coordination isn't.
-
-### 6. Write the migration path before you need it
-
-For any change requiring consumers to act: what do they do, by when, what happens if they don't, and how do you know who has migrated?
-
-That last one matters and is usually impossible retrospectively. **Build version observability in from the start** — log the version each consumer uses, so "can we retire v1?" is a query rather than a guess. Without it, retiring a version becomes a consumer-discovery project — the same problem `decommission-plan` exists for if `fde-migration` is installed.
-
-### 7. Document it where consumers will look
-
-A contract only documented in code isn't a contract. Machine-readable where the ecosystem supports it — OpenAPI, `.proto`, JSON Schema, Avro — because that gives consumers generated clients and gives you contract testing.
-
-Record the decision in an ADR via `solution-design`. The versioning strategy in particular is a decision future engineers need the reasoning for.
+**Stop** when consumer control is classified, compatibility/versioning/operational/async-or-webhook semantics are specified, CI breaking-change enforcement is chosen, and the ADR is written to `<workspace>/adr/NNNN-contract-<name>.md` alongside the machine-readable schema draft.
 
 ## Output
 
-ADR at `<workspace>/adr/NNNN-contract-<name>.md`, plus the machine-readable schema in the repo:
+Write `<workspace>/adr/NNNN-contract-<name>.md` (`type: Decision Record`) plus the repo schema:
 
-```markdown
-# ADR-NNNN — <contract> versioning and compatibility
+````markdown
+---
+type: Decision Record
+title: ADR-0004 — Refunds API, Event & Webhook Contract
+description: Producer compatibility commitment, versioning lifecycle, async/webhook semantics, and CI breaking-change gates for Refunds v2.
+tags: [contract-design, api, events, webhooks, adr]
+status: draft
+generated:
+  by: fde-skills/contract-design
+  at: "2026-04-12T15:00:00Z"
+sources:
+  - id: blast
+    resource: "/06-blast-radius-refunds.md"
+    title: "Refunds blast-radius consumer ring inventory"
+  - id: openapi
+    resource: "api/refunds-v2.openapi.yaml"
+    title: "Draft OpenAPI 3.1 contract specification"
+x-fde-engagement: payments-modernization
+x-fde-source-revision: payments-svc@e4b91a2
+x-fde-confidence: "Internal callers and OpenAPI schema [confirmed]; external partner strict-parser tolerance [unverified]."
+x-fde-owner: "team:payments-api"
+x-fde-skill: contract-design
+---
 
-**Status:** proposed · **Deciders:** <who> · **Date:** <YYYY-MM-DD>
-**Engagement:** <name>
-**Author:** FDE
-**Source revision:** <repo>@<short SHA>, or "no repository yet"
-**Confidence:** <what is confirmed, inferred, or unverified>
+# ADR-0004 — Refunds API, Event & Webhook Contract
 
-## Decision
-<One sentence.>
+**Executive verdict:** Publish `/v2/refunds` as an additive-within-major OpenAPI 3.1 contract paired with `refund.settled.v1` Avro events (`FULL_TRANSITIVE`) and HMAC-signed outbound webhooks `[confirmed]`[^openapi]. Because mobile and unknown consumers cannot be force-upgraded `[confirmed]`[^blast], v1 remains supported for 12 months with RFC 8594 `Deprecation`/`Sunset` headers and `oasdiff` CI blocking breaks.
 
-## Consumers
-| Consumer | Type | Control | Can we coordinate? |
-|---|---|---|---|
-| `billing-web` | internal | coordinated | yes |
-| Partner X extract | external | contractual | 90 days' notice per agreement |
-| Mobile app | **uncontrollable** | none | **no — v1.x will call indefinitely** |
-| Unknown | — | none | **assume uncontrollable** |
-
-## Compatibility commitment
-- Additive optional fields only, within a major version
-- Unknown fields MUST be ignored by consumers — **stated in the contract docs**
-- Unknown enum values MUST be tolerated — `UNKNOWN` fallback defined
-- Breaking changes require a new major version + 12 months' overlap
-
-## Versioning
-**Strategy:** URI major version · **Lifecycle:** 12 months' overlap minimum, deprecation
-announced at new-version launch · **Retirement gate:** < 0.1% traffic for 30 days
-
-## Failure semantics
-| Condition | Response | Retryable | Idempotent |
-|---|---|---|---|
-| Validation failure | 400 + field list | no | n/a |
-| Downstream unavailable | 503 + `Retry-After` | yes | yes — `Idempotency-Key` required |
-| Duplicate idempotency key | 200, original result | n/a | yes |
-
-## Version observability
-`consumer_id` + `api_version` logged per request → retirement is a query, not a guess.
-
-## Migration path
-<What consumers do, by when, what happens if they don't.>
+```mermaid
+sequenceDiagram
+  participant C as Consumer
+  participant API as Refunds API v2
+  participant Bus as Kafka + Schema Registry
+  participant WH as Partner Webhook
+  C->>API: POST /v2/refunds (Idempotency-Key)
+  API-->>C: 201 Created (or 409 payload mismatch / 429 Retry-After)
+  API->>Bus: refund.settled.v1 (key=order_id, FULL_TRANSITIVE)
+  API->>WH: POST webhook (HMAC-SHA256 + Timestamp, 5s ack timeout)
 ```
+
+## Consumers & control
+| Consumer | Type | Control | Coordination & Telemetry |
+|---|---|---|---|
+| `billing-web` | Internal | Coordinated | Same-quarter migration; `consumer_id` logged `[confirmed]`[^blast] |
+| Partner X | External | Contractual | 90-day notice + `Sunset` header `[confirmed]`[^blast] |
+| Mobile v1.x | Uncontrollable | None | Indefinite additive compatibility required `[confirmed]`[^blast] |
+
+## Contract surfaces & CI enforcement
+| Surface | Semantics & Rules | Automated CI Gate |
+|---|---|---|
+| REST `/v2/refunds` | Cursor pagination; `429` + `Retry-After`/`X-RateLimit-*`; `Idempotency-Key` 24h TTL (`409` on payload mismatch); RFC 8594 `Deprecation`/`Sunset` | `oasdiff breaking` on PR |
+| Event `refund.settled.v1` | At-least-once; partition key `order_id`; **thin event** (ID + currency/amount, no PII); Schema Registry `FULL_TRANSITIVE`; DLQ after 5 retries | Schema Registry CI check |
+| Outbound Webhook | `X-Signature-256` HMAC-SHA256 (dual-secret 7d rotation); `±5m` replay window; 5s receiver ack; exp backoff 24h → auto-pause | Contract fixture tests |
+
+## Migration & retirement path
+- Log `consumer_id` + `api_version` on every request; emit `Deprecation: true` and `Sunset: Sat, 01 May 2027 00:00:00 GMT` on `/v1/*`. Retirement gate: `< 0.1%` traffic for 30 consecutive days.
+
+## Gaps and unknowns
+- Partner X JSON parser strictness on additive fields is `[unverified]` — owner: `team:partner-eng`.
+
+## Related concepts
+- [Blast radius](/06-blast-radius-refunds.md)
+- [NFR baseline](/03b-nfrs.md)
+````
 
 ## Common traps
 
-**Designing it like an internal interface.** You don't control when consumers upgrade, or whether.
-
-**Assuming additive is safe.** Strict validators, positional parsers, and round-trippers all break. A property of consumers, not of your schema.
-
-**Adding an enum value without checking consumer tolerance.** Exhaustive switches crash.
-
-**No defined version lifecycle.** Three "current" versions forever, because nobody said when v1 ends.
-
-**Undocumented failure semantics.** Every consumer guesses differently, and their retry logic becomes your problem.
-
-**No idempotency story.** Retrofitting one after consumers have built retries around its absence is far harder.
-
-**Serializing the domain model.** Every internal refactor becomes a breaking change.
-
-**No version observability.** "Can we retire v1?" becomes a consumer-discovery project.
-
-**Forgetting mobile.** Old versions live forever, and you cannot deploy a fix to them.
+- **Assuming additive fields or enum values never break consumers.** Strict validators and exhaustive switches crash unless consumer tolerance is verified.
+- **Skipping idempotency payload-mismatch rules.** Reusing an `Idempotency-Key` with a different amount must return `409`/`422`, never silently return the old success.
+- **Using offset pagination on live write tables.** Causes skipped or duplicated items under concurrent inserts.
+- **Relying on prose instead of CI breaking-change linters.** Without `oasdiff`/`buf breaking`/Schema Registry checks in CI, breaking changes will slip through review.
+- **Sending unsigned webhooks or synchronous long timeouts.** Always enforce HMAC + replay timestamps + dual-secret rotation + fast-ack receiver budgets.

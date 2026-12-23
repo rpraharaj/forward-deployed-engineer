@@ -1,224 +1,168 @@
 ---
 name: context-strategy
-description: Work effectively in a codebase far larger than any context window, across an engagement that spans many sessions. Decide what to read versus search versus script versus delegate, maintain a durable working guide so each session does not re-derive the same map, define a working set, and hand off cleanly when context runs low. Use when a repository is too large to explore file-by-file, when context is filling up mid-task, when starting a multi-session engagement, when you catch yourself re-discovering something you already worked out, or when someone says "this repo is huge". Run before repo-recon when the tree is large; this sets the budget, it does not replace the system map.
+description: "Set an explicit exploration budget, working set, reusable read-only scripts, and durable session handoff strategy for repositories larger than a single context window. Use when a codebase is huge, before repo-recon on a large tree, when context fills mid-task, or when sessions keep re-discovering the same files. Not for mapping system architecture (repo-recon) or single-session work in small repos."
 ---
 
 # Context strategy
 
-The craft of staying effective when the system is bigger than what you can hold.
+Staying effective when the system is bigger than what fits in context.
 
 ## Why this exists
 
-Every coding agent has a finite context window. Enterprise repositories do not respect it — a monorepo with forty thousand files exceeds any window by orders of magnitude, and the naive approach (start reading, keep reading) fails in a specific and expensive way: context fills with low-value file contents, the genuinely important findings get summarized away, and the next session starts from zero and re-derives the same partial map.
+Enterprise monorepos routinely hold tens of thousands of files. Reading broadly fills context with low-value boilerplate, pushes critical findings out during compaction, and forces the next session to re-derive the same partial map from scratch. The fix is deliberate budgeting: measure scale first, choose the cheapest tool for each question, guard against generated/minified files, and persist durable findings into the OKF workspace (`index.md`, `STATUS.md`, and working guide).
 
-The fix isn't reading faster. It's deciding, deliberately and repeatedly, **what deserves to occupy context** — and writing everything else down where it survives.
+## When this applies / when it doesn't
 
-## When this applies
-
-- A repository too large to survey file by file
-- Any engagement spanning more than one session
-- Context filling up while a task is unfinished
-- Re-discovering something you worked out earlier — the clearest signal this skill is needed
-- Before `repo-recon` on anything large, to set the budget
-
-## When it doesn't
-
-- Small, well-understood repository, single session — just work
-- A one-off question with a known answer location
-- "Help me understand this repo" when you need a map — that is `repo-recon`. Run this first only to set a budget on a large tree.
+**Applies:** Repository too large to survey file by file (> ~500 files); multi-session engagements; context filling mid-task; re-discovering facts you worked out earlier; setting the budget before `repo-recon` on a large tree.
+**Does not apply:** Small (<500 files), well-understood single-session repo; one-off lookup with a known path; mapping architecture itself (`repo-recon`).
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and `../_shared/okf-conventions.md`. Read `../_shared/agent-context.md` and `../_shared/stack-detection.md`.
 
-`00-engagement.md` if it exists — it scopes which subtree matters. If there is no workspace yet, still set the budget in the response, then persist `00c-context.md` after `fde-orient` creates the chosen workspace. Do not scatter artifacts next to the checkout or invent a system map.
+- `<workspace>/00-engagement.md` (if present) — scopes which subtree matters. If no workspace exists yet, return the budget in chat and persist `00c-context.md` after `fde-orient` initializes the workspace.
 
 ## Procedure
 
-### 1. Size the problem before entering it
+### 1. Size the tree and tally extensions cleanly
 
-Thirty seconds, and it determines everything downstream. **Do not** `xargs wc` the tree or run `git log` once per file — those hang on the repositories this skill is for.
+Take 30 seconds before opening source files. **Never** run `xargs wc` across the whole tree or loop `git log -1` per file.
 
 ```bash
+# Total tracked files (excluding skill/workspace dirs)
 git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | wc -l
-git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | sed 's/.*\.//' | sort | uniq -c | sort -rn | head -15
+
+# Lowercased extension tally that handles extensionless files (Makefile, Dockerfile)
+git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | \
+  awk -F/ '{f=$NF; n=split(f,a,"."); print (n>1 && a[1]!="" ? tolower(a[n]) : "(no-ext)")}' | \
+  sort | uniq -c | sort -rn | head -15
+
 du -sh .git
 ```
 
-| Scale | Approach |
+| Scale | Exploration budget |
 |---|---|
-| **< 500 files** | Read freely. Structure barely matters. |
-| **500 – 5,000** | Survey structurally, read selectively. Working set discipline starts paying. |
-| **5,000 – 50,000** | Never read broadly. Search and script first, read only the working set. The working guide becomes essential. |
-| **> 50,000** | Treat subdirectories as separate repositories. Scope hard to one, and say so in every artifact. |
+| **< 500 files** | Read freely; light working set. |
+| **500 – 5,000** | Survey structurally, search before reading, keep a 5–15 file working set. |
+| **5,000 – 50,000** | Never read broadly. `git grep` and short scripts first; working guide is mandatory. |
+| **> 50,000** | Treat one target subdirectory as the repo; record the scoped subtree in every artifact. |
 
-Record the file count in `00c-context.md`. When `repo-recon` runs, it copies that number into the system map. It calibrates every claim you'll make about coverage.
+### 2. Guard against minified/generated files & count before opening
 
-### 2. Choose the cheapest tool that answers the question
+Before opening an unfamiliar file, skip lockfiles, vendored trees, `*.min.js`, `*.map`, bundled assets, and generated protobuf/OpenAPI dumps; check line count and max line length (`wc -lL <file>`) so a single 2 MB minified line never blows up context.
 
-The core discipline. Before opening a file, ask what kind of question this is.
-
-| Question shape | Right tool | Wrong move |
-|---|---|---|
-| "Where is X defined?" | Grep for the definition | Reading candidate files |
-| "How many / which files / how often?" | Shell one-liner, count the output | Reading and tallying by hand |
-| "What does this one flow do?" | Read the ~5–15 files on the path | Reading the whole module |
-| "What's the overall shape?" | Directory listing + entry points | Reading representative files |
-| "Does this pattern appear elsewhere?" | Grep with context, count first | Opening each hit |
-| "Broad survey across many areas" | Delegate to a subagent, keep the conclusion | Doing it inline and filling context |
-
-**The counting habit is worth building.** Before reading any grep result, count it:
+Choose the cheapest tool and **count hits before reading**:
 
 ```bash
-# Bind EXT from stack-detection / the extension counts in step 1
-grep -rl "<SymbolOrTerm>" --include="*.$EXT" . | wc -l
+# Count matches using git grep (auto-skips .git and untracked build outputs)
+git grep -l "<SymbolOrTerm>" -- "*.$EXT" | wc -l
 ```
 
-Three hits: read them. Two hundred: you asked the wrong question — narrow it, or you're about to spend most of your context on one term.
+Three hits -> read them. Two hundred -> narrow the query or summarize with a script.
 
-### 3. Write a script when the question is mechanical
+### 3. Script mechanical lookups & delegate breadth
 
-If a question is "the same lookup, many times," writing ten lines of shell or Python is dramatically cheaper than reading files, and it produces a **checkable, re-runnable** answer rather than an impression. This is the highest-leverage habit in the skill and the most consistently underused.
+For repeated lookups across modules, write a short read-only shell/Python one-liner — command + output is directly citable as `[confirmed]` evidence (`../_shared/evidence-discipline.md`):
 
 ```bash
-# Which modules mention the legacy client? Bind EXT from detection.
-grep -rl "<LegacyClientName>" --include="*.$EXT" . \
-  | awk -F/ '{print $1"/"$2"/"$3}' | sort -u
+# Modules mentioning a legacy client (top 3 path segments)
+git grep -l "<LegacyClientName>" -- "*.$EXT" | awk -F/ '{print $1"/"$2"/"$3}' | sort -u
 
-# Where does churn concentrate? (the files that will bite you)
-git log --format= --name-only --since="12 months ago" \
-  | grep -v '^$' | sort | uniq -c | sort -rn | head -30
+# Churn hotspots in the last 12 months
+git log --format= --name-only --since="12 months ago" | grep -v '^$' | sort | uniq -c | sort -rn | head -25
 ```
 
-Do **not** loop `git log -1` over every file to find dead zones. That is one process per path and will consume the session. If you need untouched areas, sample top-level directories (`git log -1 --format=%ad -- <dir>`) or ask `repo-recon` step 6, which already filters noise.
+Save any script you will re-run in `<workspace>/scripts/` (or record the one-liner in `00c-context.md` and the working guide). When subagents are available and authorized, delegate breadth-first surveys with an explicit search scope and require a **cited conclusion, never a raw file dump**.
 
-Put anything you'll re-run into the scratchpad, and mention the useful ones in the working guide so the next session doesn't reinvent them.
+### 4. Define the working set (5–15 files)
 
-The output of a script is also *citable* under `../_shared/evidence-discipline.md` — command plus output is a valid citation, and it upgrades a claim from `[inferred]` to `[confirmed]` for free.
+Name the exact files and line ranges relevant to the active task. Everything else stays searchable on demand. If the working set exceeds ~20 files, split the task.
 
-### 4. Delegate breadth, keep only conclusions
+### 5. Maintain progressive disclosure (`STATUS.md`, `index.md`, working guide)
 
-When subagents are available and delegation is authorized, they're the right instrument for breadth-first questions across many locations: their exploration burns *their* context, and only the conclusion returns to yours.
+- **Session start:** Read `<workspace>/STATUS.md`, `<workspace>/index.md`, and the working guide (`../_shared/agent-context.md` — existing project instructions or `<workspace>/repo-guide.md`) before exploring code.
+- **Working guide (< 200 lines):** Keep only durable facts (verified build/test commands, 1-line directory map, non-default conventions, landmines, secret *locations*, stack summary, reusable one-liners). Extend existing team guides in their voice rather than rewriting.
+- **Persist on observable triggers** (never guess "two-thirds full"): stop and flush findings with `path:line` citations to workspace artifacts, update `STATUS.md`, and refresh `index.md` (`scripts/fde-okf.py index <workspace> --write`) whenever:
+  1. You have read **> 15 files** in the current session without writing an artifact update,
+  2. You cross a **phase boundary** (e.g., recon -> feasibility -> blast radius),
+  3. You are about to launch a **broad multi-module search**, or
+  4. You uncover a **non-obvious landmine or workaround** a fresh session would waste time re-finding.
 
-Good delegations: "find every place the retry policy is configured", "which services publish to this topic", "survey how error handling is done across these six modules".
+### 6. Stop
 
-Two rules. **Ask for a conclusion, not a file dump** — otherwise the context you saved comes straight back. And **specify the search breadth**, because an under-specified survey either stops too early or explores forever.
-
-If subagents are unavailable or delegation is not authorized, do the same thing with scripts and record only the summary.
-
-### 5. Define the working set
-
-For any given task, name the files that actually matter — typically five to fifteen. Write the list down at the top of your task notes:
-
-```markdown
-## Working set — add currency to refund flow
-- <module>/RefundService:88-160   ← the change lands here
-- <module>/RefundRequest          ← DTO, needs the field
-- <module>/CurrencyConverter      ← existing helper, reuse
-- db/migration/…                  ← schema
-- <module>/RefundServiceTest      ← characterization target
-```
-
-Everything else is reference, reachable by grep when needed. When the working set grows past about twenty files, the task is too big — split it. That's a useful signal rather than an inconvenience.
-
-### 6. Maintain a durable working guide
-
-Use `../_shared/agent-context.md` to choose the guide: preserve the team's existing instruction file, or use `<workspace>/repo-guide.md` when none exists. Record the path and read it explicitly at session start; automatic loading differs between agents.
-
-**Belongs in the working guide:**
-
-- Exact build, test, and run commands — including the flags that matter
-- The layout map: which directory does what, in one line each
-- Conventions that differ from the language default
-- Landmines: files that look safe and aren't, and why
-- Where things live: config, migrations, secrets *(locations, never values)*
-- Useful one-liners discovered while exploring
-- The stack summary from `../_shared/stack-detection.md`
-
-**Does not belong:**
-
-- Anything a grep answers in two seconds
-- Full file contents or long code excerpts
-- Engagement narrative — that's `<workspace>/`, not the working guide
-- Speculation. If it's `[inferred]`, tag it, or leave it out.
-
-Aim for well under 200 lines. A bloated guide wastes context whenever it is loaded and eventually gets skimmed rather than read — the same failure as an over-long README, with a per-session price.
-
-If the repository already has a working guide, extend it rather than replacing it, and keep your additions in the existing voice. Rewriting a team's file is a bad first impression.
-
-### 7. Watch the context budget and hand off deliberately
-
-Notice when context is filling. The failure mode is not running out — it's running out *mid-task* and losing findings you never wrote down.
-
-When you're roughly two-thirds through and the task isn't done, stop and persist:
-
-1. Write findings to the relevant `<workspace>/` artifact **with citations** — a finding without a citation is one you'll have to re-derive
-2. Update the working guide with anything durable
-3. Note the working set and the exact next step
-4. Then continue
-
-The test: **if this session ended right now, could a fresh session pick up from the files on disk alone?** If not, you have unwritten state, and it's about to be lost.
-
-### 8. Structure long engagements around artifacts, not memory
-
-Across weeks, the `<workspace>/` workspace is the engagement's memory and each session is stateless. Start a session by reading the artifacts relevant to today's task — not by re-exploring — and end it by updating them.
-
-An FDE re-deriving the system map in week three has a workspace problem, not a memory problem.
-
-### 9. Stop
-
-You have enough when all of these are true:
-
-1. File count and scale band are recorded
-2. A working set of at most fifteen files is named (or explicitly "none yet — waiting on recon")
-3. The working guide is updated, or you wrote down why it was deferred
-4. The next step is written so a fresh session can start
-
-Do not keep surveying. Breadth belongs to `repo-recon`.
+**Stop** when all four hold: (1) tracked file count, extension tally, and scale band are recorded in `00c-context.md`, (2) a scoped subtree and 5–15 file working set are named (or explicitly marked pending `repo-recon`), (3) the working guide + `STATUS.md` / `index.md` handoff paths are recorded or refreshed, and (4) the exact next step is written so a fresh session can execute immediately. Do not keep surveying — breadth belongs to `repo-recon`.
 
 ## Output template
 
 Write to `<workspace>/00c-context.md`:
 
-```markdown
-# Context strategy
+````markdown
+---
+type: Context Strategy
+title: Context strategy — <repo>
+description: Repository scale band, scoped subtree, working set, reusable scripts, and session handoff triggers.
+tags: [context-strategy, monorepo, handoff]
+status: draft
+generated:
+  by: fde-skills/context-strategy
+  at: "<YYYY-MM-DDTHH:MM:SSZ>"
+sources:
+  - id: scale-cmd
+    resource: "git ls-files | wc -l -> 14,820 tracked files (.git 1.4G)"
+    title: Repository scale survey
+  - id: charter
+    resource: ./00-engagement.md
+    title: Engagement charter
+x-fde-engagement: <engagement-slug>
+x-fde-source-revision: <repo>@<short-SHA>
+x-fde-confidence: "Scale and extension mix confirmed via git ls-files; working set inferred pending full trace"
+x-fde-owner: "team:fde-delivery"
+x-fde-skill: context-strategy
+---
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** draft
-**Source revision:** <repo>@<short SHA>
-**Confidence:** scale is confirmed from `git ls-files`; working set is a judgment
+# Context strategy — <repo>
 
-## Scale
-- **Files:** <n> · **Band:** <500 | 5k | 50k | above>
-- **Scope:** <subtree, or whole repo>
-- **Approach:** <from the table in step 1>
+## Executive verdict
+Repository holds **14,820 tracked files** (`5,000–50,000` band) `[confirmed]`[^scale-cmd]. Broad file reading is prohibited; scope is locked to `services/payments/` (640 files) using `git grep`, reusable churn scripts, and a 6-file working set.
 
-## Working set
-<the 5–15 files for the current task, or "none — recon not run">
+## Scale & exclusion guardrails
+| Metric | Value | Notes |
+|---|---|---|
+| Tracked files | 14,820 (`services/payments/`: 640) | `[confirmed]`[^scale-cmd] |
+| Top extensions | `java` (6,410), `ts` (3,120), `sql` (840), `(no-ext)` (95) | Lowercased `awk` tally |
+| `.git` size | 1.4 GB | Avoid per-file `git log` loops |
+| Excluded / guarded | `dist/`, `generated/`, `*.min.js`, `package-lock.json` | Check `wc -lL` before opening unfamiliar files |
 
-## Working guide
-<path; updated | deferred because …>
+## Working set (current task)
+- `services/payments/src/refunds/RefundService.java:88-160` — core logic `[confirmed]`
+- `services/payments/src/refunds/RefundRequest.java` — DTO ripple
+- `services/payments/src/fx/CurrencyConverter.java` — existing helper
+- `services/payments/db/migrations/` — schema evolution
+- `services/payments/test/refunds/RefundServiceTest.java` — characterization seam
 
-## Next step
-<one sentence a fresh session can execute>
-```
+## Delegations & reusable scripts
+| Kind | Name / Scope | Command or output location | Status |
+|---|---|---|---|
+| Script | Legacy client module scan | `git grep -l "LegacyFxClient" -- "*.java" \| awk -F/ '{print $1"/"$2"/"$3}' \| sort -u` | Verified |
+| Delegation | Retry policy survey across 4 payment modules | Summary folded into `./02-system-map.md` (no raw file dump) | Completed |
+
+## Progressive disclosure & handoff
+- **Working guide:** `./repo-guide.md` (112 lines; updated)
+- **Session entry:** Read `./STATUS.md` -> `./index.md` -> `./repo-guide.md`
+- **Flush triggers:** >15 files read, phase change, before broad search, or new landmine
+- **Next step:** Run `repo-recon` scoped to `services/payments/` and refresh `index.md`.
+
+## Gaps and unknowns
+- Generated OpenAPI client stubs under `clients/gen/` are excluded from counts; confirm generator source during `feasibility-probe` (`[unverified]`).
+
+## Related concepts
+- [Engagement charter](./00-engagement.md)
+- [System map](./02-system-map.md)
+````
 
 ## Common traps
 
-**Reading to feel informed.** Reading a file you have no specific question about is almost always waste. Have the question first.
-
-**Grepping without counting.** Two hundred hits will consume your context if you start opening them. Count, then narrow.
-
-**Doing mechanically what a script does better.** Ten lines of shell beats twenty file reads, and unlike the reads it's re-runnable and citable.
-
-**Letting subagents return file contents.** Ask for conclusions. A delegation that dumps files back has moved the cost, not removed it.
-
-**Treating the working guide as documentation.** It's a working aid for the next session. Write what you'd want to be told, not what a newcomer would want explained.
-
-**Discovering something important and not writing it down.** The one unrecoverable mistake — context is lost silently, and you won't remember what you knew.
-
-**Re-exploring at the start of each session.** If that's happening, the artifacts aren't carrying enough. Fix the artifacts.
-
-**Scoping to a whole monorepo.** "I mapped the repo" is not credible above about fifty thousand files, and a reader who trusts it will be misled. Scope hard, and say what you scoped to.
+- **Grepping without counting** or using raw `grep -r .` that walks `.git/` and `node_modules/`.
+- **Opening minified bundles or lockfiles** without checking `wc -lL` first.
+- **Waiting for an unmeasurable "context feels full"** instead of flushing on concrete triggers (>15 files read, phase boundary).
+- **Letting subagents dump file contents** back into parent context instead of cited conclusions.

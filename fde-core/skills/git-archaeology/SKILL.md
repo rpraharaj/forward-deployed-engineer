@@ -1,153 +1,160 @@
 ---
 name: git-archaeology
-description: Recover intent from history when code looks wrong - blame to commit to pull request to linked ticket, plus revert and hotfix patterns - so you find out why something is the way it is before removing it. Use when code looks unnecessary or bizarre, before deleting anything odd, when a constant or special case has no explanation, when a comment contradicts the code, or when you are about to say "this can be simplified". Exists specifically to prevent Chesterton's Fence mistakes, where the ugly branch turns out to be an incident fix and removing it reopens the incident.
+description: "Recover historical intent for odd or unexplained code — stepping past formatting commits, checking git show --stat, pickaxe/line-evolution logs, revert/hotfix patterns, and linked PRs/tickets — to decide whether code is load-bearing or obsolete before touching it. Use before deleting bizarre branches, magic numbers, or legacy workarounds. Not for runtime execution tracing (trace-the-flow) or making unauthorized source code edits."
 ---
 
 # Git archaeology
 
-Finding out why, before you change it.
+Finding out *why* odd code exists before you delete it and reopen an old incident.
 
 ## Why this exists
 
-An FDE reads a lot of code that looks wrong. Some of it is. Much of it is an incident fix, a regulatory requirement, a workaround for a downstream system's bug, or a special case for one customer worth more than the rest combined.
+Code that looks wrong in an enterprise repo is frequently a 3am incident fix, a regulatory rule, or a workaround for a downstream partner's bug. Removing it silently recreates the failure with your name on the commit. Git history gives you the team's scar tissue in three minutes instead of three years.
 
-The odd-looking code is odd *because* something happened. Removing it re-creates whatever it was preventing — usually silently, usually in production, and usually with your name on the commit.
+## When this applies / when it doesn't
 
-You are the person least equipped to tell the difference. The permanent team carries the scar tissue; you don't. History is how you acquire it in three minutes instead of three years.
-
-## When this applies
-
-- Code looks unnecessary, bizarre, or over-complicated
-- Before deleting anything you don't understand
-- A magic number or special case with no explanation
-- A comment that contradicts the code
-- You're about to say "this can be simplified"
-- A `[confirmed]` claim you want to upgrade with the reasoning behind it
-
-## When it doesn't
-
-- Code you already understand
-- Genuinely new code with no history
-- You need runtime behavior rather than intent — that's `trace-the-flow`
-- Shallow clone with no history — say so and tag conclusions `[unverified]`
+**Applies:** Code looks bizarre, redundant, or over-complicated; before deleting unexplained branches or magic constants; comment contradicts code; about to say "this can be simplified."
+**Does not apply:** Code you already understand; brand-new code with no history; runtime execution behavior (`trace-the-flow`); shallow clones (`git rev-parse --is-shallow-repository` is `true` -> stop and tag intent `[unverified]`).
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and `../_shared/okf-conventions.md`. Confirm full git history is available (`git rev-parse --is-shallow-repository`).
 
-Git history you can read. If `git rev-parse --is-shallow-repository` is true, stop and tag any intent claim `[unverified]`.
+**Read-only guardrail:** Never modify repository source files to insert explanatory comments during archaeology unless repository edits are explicitly authorized. Record proposed comments in `<workspace>/traces/why-<symbol>.md` first.
 
 ## Procedure
 
-### 1. Blame the specific lines
+### 1. Blame cleanly past formatting, moves, and bulk-reformat commits
+
+Check for `.git-blame-ignore-revs` first. Always pass `-w -C -C` so whitespace edits and moved files do not hide the real commit; if blame lands on a refactor/format commit `<sha>`, step one commit earlier with `<sha>^`:
 
 ```bash
-git blame -L 88,120 path/to/File.java
-# Follow through moves and reformatting, which otherwise hide the real author
-git blame -w -C -C -L 88,120 path/to/File.java
+# Check ignore-revs file if present
+IGNORE_OPT=""; [ -f .git-blame-ignore-revs ] && IGNORE_OPT="--ignore-revs-file .git-blame-ignore-revs"
+git blame $IGNORE_OPT -w -C -C -L 88,120 -- path/to/File.java
+
+# Step past a formatting/refactor commit <sha> to its parent
+git blame <sha>^ -w -C -C -L 88,120 -- path/to/File.java
 ```
 
-`-w` ignores whitespace changes, `-C -C` follows code moved between files. Without them, blame frequently points at whoever last reformatted the file, which tells you nothing and wastes the step.
+### 2. Trace line evolution and pickaxe when blame hits a dead end
 
-### 2. Read the whole commit, not just the line
+When a constant or check was deleted, moved, or rewritten several times, use line-range evolution (`-L`) or pickaxe (`-S` literal / `-G` regex):
 
 ```bash
-git show <sha>
-git show <sha> --stat
+git log -L 88,120:path/to/File.java -n 5
+git log -S "MAX_RETRIES" --oneline -n 15
+git log -G "MAX_RETRIES\s*=" --oneline -n 15
 ```
 
-The commit message may be useless, but the *other files in the same commit* are informative. A one-line change to a retry constant, committed alongside a monitoring alert threshold and a runbook edit, is visibly an incident response even when the message says "fix".
+### 3. Inspect `--stat` first, then the diff
 
-### 3. Find the pull request and the ticket
-
-Squash-merge repos often have **no merge commit**. Try, in order:
+Always run `--stat` **before** full `git show` so a 10,000-line commit never blows up context — and because accompanying files (an alert threshold or runbook edited in the same commit) reveal incident response even when the commit message just says `"fix"`:
 
 ```bash
-# Message often carries "(#1234)" or a ticket key even when history was squashed
+git show --stat <sha>
+git show <sha> -- path/to/File.java
+```
+
+### 4. Resolve linked PRs, tickets, reverts, and urgency signals
+
+Squash-merge repos often drop merge commits; query commit messages AND host APIs (works even when the PR number is missing from the commit subject), then check revert/incident patterns with `-E --decorate`:
+
+```bash
 git log -1 --format="%s%n%b" <sha>
-git log --format="%h %s" -- path/to/File | grep -oE "#[0-9]+|[A-Z]+-[0-9]+" | sort -u
-
-# Host CLIs, if present
-gh pr list --search "<sha>" --state merged 2>/dev/null
+gh api "repos/{owner}/{repo}/commits/<sha>/pulls" --jq '.[].number' 2>/dev/null
+gh pr view <pr-number> --comments 2>/dev/null
 glab api "projects/:id/repository/commits/<sha>/merge_requests" 2>/dev/null
+
+# Revert / hotfix / incident signals (use -E for POSIX ERE and --decorate for tags/branches)
+git log --all --oneline --decorate -E --grep="revert|hotfix|incident|INC-|P1|urgent" -i -- path/to/File.java | head -20
+
+# Urgency check (3am / weekend / rapid burst commits)
+git log --format="%h %ad %an %s" --date=format:'%Y-%m-%d %H:%M %a' -- path/to/File.java | head -15
 ```
 
-Where a PR number exists, the discussion is usually where the real reasoning lives:
+Code that was reverted and reapplied means someone already tried simplifying it — find out what broke.
 
-```bash
-gh pr view <n> --comments 2>/dev/null
-```
+### 5. Reach a verdict, propose (do not silently insert) a comment, and STOP
 
-Where it isn't, the ticket ID is still valuable: someone with access can look it up in a minute, and it's a good question for `knowledge-interview`.
-
-### 4. Look for the revert-and-reapply pattern
-
-The strongest possible signal that something is load-bearing.
-
-```bash
-git log --all --oneline --grep="revert" -i -- path/to/File.java
-git log --all --oneline --grep="hotfix\|incident\|INC-\|P1\|urgent" -i -- path/to/File.java
-```
-
-Code that was removed and then put back means someone already tried your idea. Find out what happened to them. This single check has the best effort-to-value ratio in the skill.
-
-### 5. Check whether the change was made under pressure
-
-Commits authored at 3am, on a weekend, or in a burst of several within an hour are almost always incident response. That context changes how you read the code entirely — it was written to stop something, fast, and the ugliness is a symptom of urgency rather than of poor judgment.
-
-```bash
-git log --format="%h %ad %an %s" --date=format:'%Y-%m-%d %H:%M %a' -- path/to/File.java | head -20
-```
-
-### 6. Reach a verdict, and record it
-
-Four outcomes, and they lead to different actions:
-
-| Verdict | What to do |
+| Verdict | Action |
 |---|---|
-| **Load-bearing, reason found** | Leave it. Add a comment explaining why, citing the commit — that's a real contribution. |
-| **Load-bearing, reason not found** | Leave it. Record it as `[unverified]` and as a question for someone who was there. |
-| **Genuinely obsolete** | Removable — cite the evidence that made it obsolete, in the PR description. |
-| **No history** | Pre-dates the repository, or was squashed away. Treat as load-bearing until someone confirms otherwise. |
+| **Load-bearing, reason found** | Leave it. Record a **proposed** explanatory comment (citing commit/ticket) in `traces/why-<symbol>.md`; apply to source code **only when repo edits are authorized**. |
+| **Load-bearing, reason not found** | Leave it. Tag `[unverified]` and queue for `knowledge-interview`. |
+| **Genuinely obsolete** | Removable only with explicit obsolescence evidence cited in the PR description. |
+| **No history / migrated repo** | Treat as load-bearing until an owner confirms otherwise. |
 
-**When in doubt, it stays.** The cost of leaving odd code in place is a little ugliness. The cost of removing an incident fix is the incident.
+**When in doubt, it stays.**
 
-Where you find the reason, **write it down in the code** as a comment with the commit reference. That comment is often worth more than any change you were planning, and it means the next person doesn't repeat this investigation.
+**Stop** once the verdict, exact commit/PR/ticket chain, confidence tag, and proposed comment (if reason found) are saved in `<workspace>/traces/why-<symbol>.md`. Do not edit source files without explicit edit authorization.
 
-## Output
+## Output template
 
-Always write `<workspace>/traces/why-<symbol>.md` so the finding survives the session. Also add a comment in the code when you found the reason, and a pointer from whichever artifact prompted the question.
+Write to `<workspace>/traces/why-<symbol>.md`:
 
-```markdown
-# Why `MAX_RETRIES = 3` (RefundClient:47)
+````markdown
+---
+type: Execution Trace
+title: Why `MAX_RETRIES = 3` (`RefundClient.java:47`)
+description: Git archaeology trace recovering incident rationale for `MAX_RETRIES = 3` before refactor consideration.
+tags: [git-archaeology, chestertons-fence, history]
+status: draft
+generated:
+  by: fde-skills/git-archaeology
+  at: "<YYYY-MM-DDTHH:MM:SSZ>"
+sources:
+  - id: commit-8b21f0
+    resource: "git show --stat 8b21f0 (2021-11-04 02:41 Sat, INC-4471)"
+    title: Incident hotfix commit
+  - id: pr-1904
+    resource: "gh api repos/org/billing/commits/8b21f0/pulls -> PR #1904"
+    title: Linked pull request discussion
+x-fde-engagement: <engagement-slug>
+x-fde-source-revision: <repo>@<short-SHA>
+x-fde-confidence: "Commit timing, co-changed runbook, and PR #1904 confirmed; current downstream flapping rate unverified"
+x-fde-owner: "team:payments-eng"
+x-fde-skill: git-archaeology
+---
 
-**Engagement:** <name> · **Author:** FDE · **Date:** <YYYY-MM-DD>
-**Status:** draft
-**Source revision:** <repo>@<short SHA>
-**Confidence:** history read vs. inferred from accompanying files
+# Why `MAX_RETRIES = 3` (`RefundClient.java:47`)
 
-### Why `MAX_RETRIES = 3` (RefundClient:47)
+## Executive verdict
+**Verdict: Load-bearing — do not simplify** `[confirmed]`[^commit-8b21f0]. `MAX_RETRIES = 3` was introduced at 02:41 UTC on a Saturday alongside an alert threshold and runbook edit for `INC-4471` to survive transient FX gateway 502 bursts `[confirmed]`[^pr-1904].
 
-**Verdict:** load-bearing
-**Evidence:** commit `8b21f0`, 2021-11-04 02:41 Sat, alongside an alert threshold change
-and a runbook edit — incident response `[confirmed]`. Ticket INC-4471 referenced.
-**Meaning:** the downstream provider was flapping; 3 was empirical, not principled.
-**Implication:** safe to change only with evidence about current downstream behavior.
-Not a cleanup candidate.
+## Evidence chain
+
+```mermaid
+flowchart LR
+  B["git blame -w -C -C (:47)"] --> C["Commit 8b21f0 (Sat 02:41 UTC)"]
+  C --> S["Co-changed: alerts.yml + runbook"]
+  C --> P["PR #1904 (gh api commits/pulls)"]
+  P --> I["INC-4471: FX gateway 502 flapping"]
 ```
+
+## Command evidence
+```bash
+git show --stat 8b21f0
+# src/refunds/RefundClient.java | 4 ++--
+# monitoring/alerts.yml         | 2 +-
+# docs/runbooks/fx-gateway.md   | 9 +++++++++
+```
+
+## Meaning & implication
+- **Why it exists:** Empirical retry cap to absorb ~6s downstream gateway flaps without exhausting worker threads `[confirmed]`[^pr-1904].
+- **Implication:** Not a cleanup candidate; change only with current FX gateway reliability metrics.
+- **Proposed code comment *(apply only when repo edits are authorized)*:**
+  `// Load-bearing (8b21f0, INC-4471): absorbs transient FX gateway 502 bursts; do not lower without verifying gateway p99 recovery.`
+
+## Gaps and unknowns
+- Whether the FX gateway still exhibits multi-second 502 bursts in production is `[unverified]` — owner: Platform SRE (`team:sre`).
+
+## Related concepts
+- [System map](/02-system-map.md)
+- [Feasibility probe](/04-feasibility.md)
+````
 
 ## Common traps
 
-**Blame without `-w -C -C`.** Points at whoever reformatted the file. Tells you nothing.
-
-**Reading the message, not the commit.** Messages are often useless; the accompanying files are not.
-
-**Not checking for reverts.** The single highest-value check, and the fastest.
-
-**Assuming no explanation means no reason.** It usually means the reason was obvious to someone who is no longer here.
-
-**Removing it because the author left.** Their departure is why nobody can defend the code, not evidence it's wrong.
-
-**Finding the reason and not writing it down.** The next person repeats the whole investigation, and the one after that.
-
-**Treating a squashed or migrated history as an absence of history.** Repositories migrated between VCS systems often lose everything before the migration date. Check whether the earliest commit is suspiciously large and recent.
+- **Inserting code comments without repo edit authorization** — always propose them in the trace artifact first.
+- **Running full `git show <sha>` before `--stat`** or **blaming without `-w -C -C` / `<sha>^` / `.git-blame-ignore-revs`**.
+- **Using BRE `\|` without `-E` in `--grep`** or **treating a squashed/migrated repo root commit as "no reason"**.

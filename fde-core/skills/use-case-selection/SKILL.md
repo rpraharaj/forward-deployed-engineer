@@ -1,105 +1,140 @@
 ---
 name: use-case-selection
-description: "Compare competing customer problems or potential use cases and recommend where an engagement should start, using impact evidence, data readiness, feasibility, sponsorship, risk, and time to first value. Use when there are several opportunities and no chosen problem. Sequencing already-scoped work is delivery-plan; choosing an implementation approach is solution-design."
+description: "Compare competing customer problems or candidate initiatives against hard constraints, data readiness, sponsorship, AI-vs-deterministic fit, and time to first value, recommending where to start (discovery/opportunities.md). Use when several opportunities compete and no problem is chosen. Not for code-level feasibility of a chosen spec (feasibility-probe), architecture trade-offs (solution-design), or task sequencing (delivery-plan)."
 ---
 
 # Use case selection
 
-Choose a problem worth pursuing before committing to a solution.
+Choose a problem worth solving — and prove why it beats both competing candidates and doing nothing.
 
-**Maturity:** experimental — an initial synthetic procedure trial is recorded; live engagement validation is still needed.
+## Why this exists
+
+Forward-deployed engagements frequently open with a broad executive mandate ("find high-ROI automation across Finance") or five competing team wishlists — often including a pre-mandated executive pet project with no data access and no operational owner. Starting code on the loudest request wastes weeks before discovering the problem was blocked on governance or trivial to solve without software.
+
+This skill filters candidates through hard constraints first, applies an honest **AI-vs-deterministic** lens, stress-tests pre-mandated projects diplomatically, and recommends a bounded first slice with a measurable exit signal.
 
 ## When this applies / when it doesn't
 
-Use for a broad mandate, competing requests from several teams, or a shortlist whose priority has been asserted without evidence. The outcome may be an investigation or a decision to defer all candidates.
+Use when facing a broad mandate, competing requests from multiple teams, or an unverified priority shortlist. A legitimate outcome is recommending a short discriminating investigation or deferring all candidates.
 
-Skip when the problem is already selected. Use `delivery-plan` for the order of agreed work, `solution-design` for competing implementation approaches, and `feasibility-probe` for grounding a selected specification in code.
+Skip once the problem is already selected and specified: use `feasibility-probe` to ground a chosen spec in code, `solution-design` to compare implementation architectures, and `delivery-plan` to sequence agreed work.
 
 ## Prerequisites
 
-Resolve `<workspace>` using `../_shared/workspace-conventions.md`; follow its header and evidence rules.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and follow `../_shared/okf-conventions.md`.
 
-- A bounded candidate list and the decision-maker, from the charter if available
-- Workflow observations, existing metrics, stakeholder requests, or other available evidence
-- Known deadlines, access restrictions, and non-negotiable controls
+- Bounded candidate list, constraints, and decision authority from `<workspace>/00-engagement.md`
+- `discovery/workflow-*.md` (`workflow-discovery`) *(optional)* — observed pain, volume, and exception rates
+- Any existing operational metrics, governance rules, or `data-readiness` *(fde-data)* notes
 
-`discovery/workflow-*.md` is useful but optional. Missing evidence becomes a question to resolve, not a prerequisite chain that invents certainty.
+Missing evidence becomes an explicit unknown to investigate — never invent precision to rank candidates.
 
 ## Procedure
 
-### 1. Express each candidate as a problem
+### 1. Normalize every candidate into a problem (plus `Do nothing`)
 
-Give each a stable ID, affected user, observable pain, current workaround, and desired outcome. Separate a request for a particular technology from the need underneath it. Merge duplicates only when their users, constraints, and outcomes really match.
+Assign each candidate a stable ID, affected user role, observable pain, current workaround, and desired outcome. Strip pre-packaged technology solutions (*"build an AI copilot"*) back to the underlying user pain. Always include **`U0 — Do nothing / improve existing process`** as the baseline comparator.
 
-### 2. Establish what can be compared
+### 2. Run the 3-tier hard-constraint gate before scoring
 
-Agree the criteria and decision authority before scoring. Consider impact and frequency, affected population, data/access readiness, accountable sponsor, delivery feasibility, adoption barriers, controls, and time to a useful result.
+A high projected ROI never overrides a hard blocker. Place every candidate into one of three tiers first:
 
-Use ranges or ordinal ratings with cited evidence. Missing data stays unknown. Record estimated effort as provisional until `feasibility-probe` and `estimation` ground it; this screening does not produce a delivery commitment.
+| Tier | Criteria | Disposition |
+|---|---|---|
+| **Ready** | Accountable operational owner exists; lawful data/access path confirmed or <=2w lead time; measurable baseline reachable; bounded first slice exists | Eligible for **Pursue** |
+| **Investigate** | Promising impact, but 1–2 load-bearing unknowns (data quality, access lead time, true case volume) block sizing | Run bounded timeboxed probe (`data-readiness` *(fde-data)*, `workflow-discovery`, or `rapid-prototype` *(fde-engage)*) |
+| **Blocked** | No lawful data route, no owner able to adopt the output, or prohibited by non-negotiable regulatory/security control | **Defer / Reject** until named blocker clears |
 
-### 3. Apply constraints before ranking
+### 3. Apply the AI-vs-deterministic filter and the pre-mandated "pet project" test
 
-Separate hard exclusions from uncertainties and preferences. No permitted data access, no lawful/approved delivery route, or no owner able to accept the outcome may make a candidate unready. A high impact score does not cancel a hard constraint.
+- **AI-vs-deterministic filter:** Before selecting an LLM/agent candidate, check whether a deterministic rule, SQL query, API integration, or UI validation resolves >=80% of the pain cheaper, faster, and with zero hallucination risk. Only route genuinely unstructured/judgment-heavy candidates to `ai-workflow-design` *(fde-ai)*.
+- **Pre-mandated "pet project" test:** When an executive already favors a specific candidate, do **not** dismiss it or rubber-stamp it. Score it on the exact same rubric, show explicitly which hard constraint or data gap puts it in **Investigate** or **Blocked**, and pair it with either (a) the exact de-risking prerequisite needed to unblock it, or (b) a smaller Ready first slice that builds credibility while prerequisites clear.
 
-Name the smallest investigation that could resolve a load-bearing unknown. Do not quietly score unknown readiness as zero or assume it will be granted.
+### 4. Compare robustly without hiding uncertainty in fake weights
 
-### 4. Compare robustly
+Prefer transparent qualitative/ordinal comparison (impact & frequency, data/access readiness, sponsor & adoption, provisional feasibility/time, controls/risk, confidence) over opaque weighted totals. If stakeholders insist on numeric weights, record who set them and verify whether reasonable weight changes flip the winner. Distinguish **highest long-term value** from **best first slice**.
 
-Use a qualitative comparison unless weighted scoring actually helps. If using weights, record who chose them and check whether plausible changes reverse the winner. Show uncertainty and trade-offs instead of hiding them in one total.
+### 5. Recommend a first move and route downstream
 
-Separate the highest potential value from the best first engagement. An early candidate should have a reachable user, a measurable result, a bounded slice, and a realistic route to data and approval.
+Assign **Pursue**, **Investigate**, **Defer**, or **Reject** to every candidate (including `U0 — Do nothing`), with specific revisit conditions. For the winning candidate, define the bounded first slice, success signal, owner, and next skill: `outcome-measurement` (baseline), `requirements-to-spec` (spec), `data-readiness` *(fde-data)*, `rapid-prototype` *(fde-engage)*, or `ai-workflow-design` *(fde-ai)*. Draft the decision brief (`stakeholder-brief`); send only with explicit authorization.
 
-### 5. Recommend a first move
-
-State pursue, investigate, defer, or reject for each candidate, with the reason and condition for reconsideration. Include doing nothing or improving the existing process where credible.
-
-For the preferred candidate, define the first slice, success signal, owner, constraints, and next evidence needed. Route to `outcome-measurement` for a business baseline and `requirements-to-spec` for behavior; run `feasibility-probe` before a firm estimate. Draft the decision request; do not send it without authorization.
-
-**Stop** when each candidate has a disposition and the recommended next action is checkable. If evidence cannot distinguish candidates, recommend the discriminating investigation rather than manufacturing a winner.
+**Stop** once every candidate (plus `Do nothing`) has a 3-tier readiness classification, AI-vs-deterministic check, clear disposition with revisit trigger, and checkable next action. Do not commit to delivery dates before `feasibility-probe` and `estimation`.
 
 ## Output template
 
-Write `<workspace>/discovery/opportunities.md`; preserve prior decisions when revising:
+Write `<workspace>/discovery/opportunities.md` (preserving prior decision records on revision):
 
 ```markdown
-# Opportunity selection — <scope>
+---
+type: Discovery Record
+title: Use Case Selection — Finance Operations Automation Shortlist
+description: Constraint-gated comparison of three Finance candidates plus Do Nothing, recommending deterministic refund automation first.
+tags: [discovery, prioritization, use-case-selection, finance]
+status: draft
+generated:
+  by: fde-skills/use-case-selection
+  at: "2026-03-12T16:00:00Z"
+sources:
+  - id: charter
+    resource: /00-engagement.md
+    title: Engagement Charter
+  - id: wf-refund
+    resource: /discovery/workflow-refund-exceptions.md
+    title: Workflow Discovery — Refund Exceptions
+x-fde-engagement: finance-ops-modernization
+x-fde-source-revision: "no repository yet"
+x-fde-confidence: "U1 pain, volume, and data path [confirmed] via workflow discovery; U2/U3 data readiness [unverified]."
+x-fde-owner: "team:finance-sponsor"
+x-fde-skill: use-case-selection
+---
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** draft | decided | superseded
-**Source revision:** <repo>@<SHA>, or "no repository yet"
-**Confidence:** <evidence quality and unresolved uncertainties>
+# Opportunity Selection — Finance Operations Shortlist
 
-## Decision needed
-**Decider:** <role> · **By:** <date> · **Recommendation:** <first move>
+## Executive Verdict
+**Recommendation: Pursue U1 (Deterministic EUR/GBP Refund Currency Automation) as First Slice**, place executive-favored **U2 (AI Dispute Resolution Agent)** in **Investigate** pending a 5-day `data-readiness` *(fde-data)* & `rapid-prototype` *(fde-engage)* check, and **Defer U3**. U1 resolves 80%+ of measured monthly rework without LLM risk `[confirmed]`[^wf-refund] and reaches production inside Q2.
 
-## Candidates
-| ID | User/problem | Outcome | Current workaround | Evidence |
+## Candidates & AI-vs-Deterministic Filter
+| ID | User & Problem | Desired Outcome | AI vs Deterministic | Readiness Tier |
 |---|---|---|---|---|
+| **U0** | Baseline: Do nothing (keep manual spreadsheet recon) | Zero build cost; 185h/mo manual toil persists | Deterministic (manual) | Baseline |
+| **U1** | Finance Ops manually fixes EUR/GBP refund currency mismatches (1,180/mo) | Persist & propagate original order currency | **Deterministic** (DB + API rule covers 95%) | **Ready** |
+| **U2** | *(Pre-mandated)* Analysts draft responses to complex merchant chargebacks | Cut drafting time by 50% | **AI-suitable** (unstructured evidence PDFs → `ai-workflow-design` *(fde-ai)*) | **Investigate** |
+| **U3** | Treasury forecasts daily multi-bank liquidity | Automated daily cash forecast | Deterministic / ML | **Blocked** (no bank feed API access for 6mo) |
 
-## Comparison
-| ID | Impact/frequency | Data/access | Sponsor/adoption | Feasibility/time | Risk/controls | Confidence |
+## Constraint-Gated Comparison
+| ID | Impact / Freq | Data & Access | Sponsor & Adoption | Provisional Time | Risk & Controls | Confidence |
 |---|---|---|---|---|---|---|
+| U0 | -185h/mo ongoing | Existing | Default | 0w | Silent month-end drift | `[confirmed]`[^wf-refund] |
+| U1 | High (1,180/mo) | In-house DB ready | Strong (`team:finance-ops`) | ~4–6w *(provisional)* | Low (additive schema) | `[confirmed]`[^wf-refund] |
+| U2 | Medium (140/mo) | Unclear PDF quality & PII rules | Exec sponsor; ops skeptical | Unknown | High (PCI/PII in LLM + action safety) | `[unverified]` |
+| U3 | High | **Hard blocker:** vendor contract Q4 | Treasury Lead | >6mo | Medium | `[inferred]` |
 
-## Constraints and unknowns
-| ID | Constraint or unknown | Consequence | To resolve | Owner |
-|---|---|---|---|---|
-
-## Dispositions
-| ID | Pursue/investigate/defer/reject | Why | Revisit condition |
+## Dispositions & Revisit Conditions
+| ID | Disposition | Rationale | Revisit Condition |
 |---|---|---|---|
+| **U0** | **Reject** | Uncontrolled manual rework scales with EU growth | If EU volume freezes |
+| **U1** | **Pursue** | Only **Ready** candidate; deterministic, measurable, strong ops owner | Re-check if `feasibility-probe` reveals hidden rewrite |
+| **U2** | **Investigate** | Pre-mandated pet project lacks confirmed clean corpus & PII sign-off | After 5-day `data-readiness` *(fde-data)* + `security-architecture-review` |
+| **U3** | **Defer** | Hard external bank-API dependency | Once bank feed contract signed |
 
-## First slice
-**User:** <role> · **Result:** <observable> · **Success signal:** <measure>
-**Next evidence:** <bounded investigation> · **Owner:** <role>
-**Decision record:** <who decided, when; or pending>
+## Recommended First Slice (U1)
+- **Owner:** `team:finance-ops` · **Decider:** `team:finance-sponsor` (target decision: 2026-03-16)
+- **First slice:** Persist original order currency on EUR/GBP full refunds; target >=75% straight-through rate.
+- **Next steps:** `outcome-measurement` (lock baseline) → `requirements-to-spec` → `feasibility-probe` (before committing dates).
+
+## Gaps and unknowns
+- Chargeback PDF redaction and ground-truth label availability for U2 are `[unverified]` — owner `team:data-eng` to run 5-day `data-readiness` *(fde-data)* spike.
+
+## Related concepts
+- Charter: [00-engagement.md](/00-engagement.md)
+- Workflow evidence: [workflow-refund-exceptions.md](/discovery/workflow-refund-exceptions.md)
+- Next: `outcome-measurement`, `requirements-to-spec`, `data-readiness` *(fde-data)*, `rapid-prototype` *(fde-engage)*, `ai-workflow-design` *(fde-ai)*
+
+[^wf-refund]: Workflow discovery observations for refund exceptions (`/discovery/workflow-refund-exceptions.md`).
 ```
 
 ## Common traps
 
-- Ranking the loudest sponsor as the highest value
-- Committing to dates from screening-level effort guesses
-- Letting a weighted total conceal missing access or required controls
-- Selecting an impressive demonstration with no path to sustained use
-- Treating lack of evidence as evidence that a problem is small
+- **Rubber-stamping a pre-mandated pet project** or rejecting it without showing the exact blocking constraint.
+- **Forcing an LLM/agent onto a deterministic problem** where a schema/API rule is cheaper, safer, and faster.
+- **Omitting `Do nothing`**, letting weighted scores hide a hard data/control blocker, or committing delivery dates before `feasibility-probe`.

@@ -28,7 +28,9 @@ Group returned paths by filename and module root. Count nested manifests before 
 Then check the language mix, which catches things the manifests miss. **Fold case** — z/OS and some Windows trees ship `.cbl` and `.CBL` as two extensions:
 
 ```bash
-git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | sed 's/.*\.//' | tr '[:upper:]' '[:lower:]' | sort | uniq -c | sort -rn | head -25
+git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | \
+  awk -F/ '{f=$NF; if (index(f,".")>1) {sub(/.*\./,"",f); print tolower(f)} else print "(no-ext)"}' | \
+  sort | uniq -c | sort -rn | head -25
 ```
 
 Use `git ls-files` rather than `find` — it respects `.gitignore` for free, so build output and vendored dependencies don't drown the signal.
@@ -219,9 +221,9 @@ Skills that grep the tree (`repo-recon`, `feasibility-probe`, `blast-radius`, `c
 4. If a capability the system obviously must have returns near-zero hits, the search is wrong — switch extension, then look for a house abstraction or a declaration artifact (see `repo-recon/references/entry-points-by-stack.md`).
 
 ```bash
-# After detection — EXT is what you found, not a guess
+# After detection — EXT is what you found, not a guess (use git grep so .git/node_modules/vendor are skipped)
 # Example only: rs, cs, ts, py, go, java, cbl, jcl
-grep -rl "<domain-term>" --include="*.$EXT" --include="*.$(echo "$EXT" | tr '[:lower:]' '[:upper:]')" --include="*.sql" --include="*.ddl" . | wc -l
+git grep -l "<domain-term>" -- "*.$EXT" "*.$(echo "$EXT" | tr '[:lower:]' '[:upper:]')" "*.sql" "*.ddl" | wc -l
 ```
 
 Dependency trees follow the same rule: use the tool this file's manifest table named for the detected stack (`cargo tree`, `dotnet list package --include-transitive`, `npm ls --all`, and so on). Do not paste every ecosystem's command into a SKILL.md body.

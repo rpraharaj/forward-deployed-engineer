@@ -1,171 +1,144 @@
 ---
 name: db-change-management
-description: Change a schema against a live production database without taking an outage - expand and contract patterns, zero-downtime DDL, lock and replication-lag behavior on large tables, reversibility, and coordinating the migration with the application deploy that depends on it. Use before any schema change on a system that stays up, when adding or dropping a column on a large table, when a migration must be reversible, or when the deploy order between schema and application matters. Distinct from ordinary application change because the failure mode is a locked table, not a failed test.
+description: "Plan and rehearse zero-downtime live schema changes with expand-and-contract, non-blocking locks and constraints, batched backfills, deploy ordering, and engine safeguards. Use before altering, indexing, constraining, or dropping columns on a live production database or large replicated table. Not for system switchovers (cutover-plan), runtime EOL upgrades (dependency-upgrade), schema discovery (data-archaeology), or bulk migrations (historical-data-migration)."
 ---
 
 # Database change management
 
-Schema change against something that has to stay up.
+Changing a live production schema without locking out traffic or breaking rolling deploys.
 
 ## Why this exists
 
-Schema change is treated as ordinary application change and behaves nothing like it. The failure modes are different, and none of them show up in a test suite.
+Schema changes fail in ways unit tests never catch. A migration that finishes in 40 ms on staging can hold an exclusive lock for 11 minutes on a 40M-row production table while every request queues behind it. Equally common is deploy-order breakage: new application pods run alongside old pods during a rolling deploy, so any migration that renames, narrows, or drops a column in one step breaks half the fleet. Expand-and-contract, bounded lock timeouts, non-blocking constraints, batched backfills, and volume rehearsal turn database outages into boring, independently reversible steps.
 
-The characteristic incident: a migration that took forty milliseconds on a developer's laptop and eleven minutes on a forty-million-row production table, holding a lock the whole time, while every request queued behind it. The migration was correct. The test passed. The site was down.
+## When this applies / when it doesn't
 
-The second characteristic incident is ordering. The application deploys before the column exists, or the old code is still running when the column is dropped. Both are avoidable by construction, and both are common because the deploy pipeline treats schema and application as one step when they are two.
-
-## When this applies
-
-- Any schema change on a system that stays up
-- Adding, dropping, or altering a column on a large table
-- Adding an index, a constraint, or a foreign key to existing data
-- A migration that must be reversible
-- The order between schema and application deploy matters
-
-## When it doesn't
-
-- Greenfield with no data and no users
-- A maintenance window is genuinely available and agreed — the constraint disappears, though reversibility still matters
-- The change is to a small, low-traffic table and you've confirmed the row count
+- **Applies:** Any DDL on a live production table; adding/altering/dropping columns, indexes, constraints, or FKs on large or replicated tables; changes requiring explicit app-vs-schema deploy ordering or reversibility.
+- **Doesn't apply:** Greenfield tables with no data/users; full system-to-system swap (`cutover-plan` if `fde-migration` is installed); runtime/library version upgrades (`dependency-upgrade` if `fde-migration` is installed); physical schema discovery (`data-archaeology`); cross-system bulk data migration (`historical-data-migration`).
 
 ## Prerequisites
 
-Use `FDE_WORKSPACE` if set. Stop if unavailable. Otherwise check only the repository root's `.fde/` and exact `../<repo-name>-fde/`. If both exist, ask before reading. Verify charter Repository and Location before use and confirm any mismatch. If neither exists, use core `fde-orient` or request an agreed workspace if core is absent; do not create a second workspace. All artifact paths below use that location. Follow core workspace conventions for headers; preserve existing sections when appending.
-
-- `<workspace>/traces/data-model.md` or `data-archaeology` — you need to know the eras and the real shape
-- `<workspace>/06-blast-radius-*.md` — ring 5 especially, who else reads this table
-- Row counts and table sizes from the actual production database, not from staging. If you cannot get prod numbers, **stop** and put that in `00b-access.md`. Do not classify the lock from staging.
+- **Workspace & OKF v0.3 conventions:** Use `FDE_WORKSPACE` if set (stop if unavailable). Otherwise check only `.fde/` at the repo root and exact sibling `../<repo-name>-fde/`; ask if both exist, verify charter Repository/Location, or agree a workspace (via `fde-orient` if `fde-core` is installed). When appending to `<workspace>/runbooks/deploy-<change>.md`, **if the target runbook does not exist yet, create it with full valid OKF v0.3 frontmatter (`type: Runbook`, `title`, `description`, `tags`, `status` incl. `deprecated`/`superseded_by`, `generated`, `sources`, `x-fde-engagement`, `x-fde-source-revision`, `x-fde-confidence`, `x-fde-owner`, `x-fde-skill`) before adding the schema section**; if it already exists, preserve all existing frontmatter, unknown `x-*` keys, and prior sections while updating `generated.at` and `sources`. Tag claims inline with `[confirmed]`/`[inferred]`/`[unverified]` and `[^src]` footnotes; keep credentials and PII out of artifacts (use `team:<role>`). Prepare drafts by default; never execute production DDL or backfills without explicit authorization and change-control approval.
+- **Inputs:** `<workspace>/traces/data-model-<area>.md` (`data-archaeology`), `<workspace>/06-blast-radius-*.md` *(if `fde-core` is installed)*, production engine/version and table stats (from catalog/replica — **never** classify locks from staging). Read `references/engine-notes.md` beside this skill for the detected engine.
 
 ## Procedure
 
-### 1. Get the real numbers first
+### 1. Gather real production dimensions and engine version
 
-Staging is not production, and the difference is the whole risk.
+Inspect catalog statistics or an approved read replica (with `statement_timeout`) for exact engine + minor version, row count, table/index size, write TPS, read replicas, CDC/logical replication slots, and long-running reporting jobs. If production volume cannot be obtained, **stop**, record the gap in `00b-access.md` *(if `fde-core` is installed)*, and do not classify lock risk from staging.
 
-Start with engine catalog statistics or an approved read replica for row-count and size estimates. Exact counts and distribution queries may scan a large table: agree a query budget, enforce a statement timeout, and avoid busy periods before running them on production. Read `references/engine-notes.md` for the detected engine; verify behavior against that engine and version's documentation before choosing an operation.
+### 2. Classify locks, non-blocking patterns, and engine hazards
 
-Establish: row count, table size, index count, write rate, whether it's replicated, and whether long-running transactions or reporting queries touch it. A table read by a nightly batch has a window where a migration is far cheaper.
+Verify every DDL statement against `references/engine-notes.md` for your exact engine/version:
+- **Metadata-only ≠ lock-free:** Adding a nullable column still acquires `ACCESS EXCLUSIVE` (PostgreSQL), exclusive MDL (MySQL), or `Sch-M` (SQL Server). Always enforce short transactions with explicit lock/statement timeouts (`lock_timeout`, `lock_wait_timeout`, `WAIT_AT_LOW_PRIORITY`, `DDL_LOCK_TIMEOUT`) and abort/backoff on contention.
+- **Two-phase non-blocking constraints:** Never add a validated `CHECK`, `FOREIGN KEY`, or `NOT NULL` scan under an exclusive lock on a large table. Use `ADD CONSTRAINT ... NOT VALID` (metadata-only) followed by a separate `VALIDATE CONSTRAINT` (`SHARE UPDATE EXCLUSIVE` in PostgreSQL) — or engine-equivalent online validation.
+- **`CREATE INDEX CONCURRENTLY` hazards:** Cannot run inside a transaction block; failure leaves an `INVALID` index that degrades writes without serving reads. Always inspect catalog validity (`pg_index.indisvalid`) and drop invalid indexes concurrently. On MySQL rewrites, use `gh-ost`/`pt-online-schema-change` rather than `ALGORITHM=COPY`.
 
-Twelve thousand rows and forty million rows are different problems requiring different techniques. Guessing which one you have is the mistake.
+### 3. Sequence via expand-and-contract across separate deploys
 
-### 2. Classify the operation by what it locks
+Never rename or rewrite in place. Every step must remain compatible with **both old and new application versions** running concurrently during a rolling deploy:
 
-This determines everything. Behavior varies by engine and version, so **verify against your engine's documentation rather than assuming** — but the shape is consistent:
+1. **Expand (schema):** Add new nullable column/table (bounded lock timeout).
+2. **Dual-write (app):** Deploy code writing both old and new columns (reads still from old).
+3. **Backfill (data):** Populate historical rows in resumable PK-bounded batches.
+4. **Migrate reads (app):** Deploy code reading new column (still dual-writing).
+5. **Stop writing old (app):** Deploy code writing **only** the new column (legacy column now unused).
+6. **Contract (schema, deferred):** Drop legacy column/table only after verifying zero readers/writers across a soak window (one-way door).
 
-| Operation | Usually |
-|---|---|
-| Add nullable column, no default | Cheap — metadata only on modern engines |
-| Add column **with a default** | Historically a full table rewrite; cheap on recent Postgres/MySQL. Version matters enormously. |
-| Add index | May block writes; online/concurrent options and their limitations are engine-specific |
-| Add NOT NULL to existing column | Full scan to validate |
-| Add foreign key | Scan plus lock on both tables |
-| Drop column | Usually cheap, but **irreversible** |
-| Change column type | Usually a rewrite; frequently the most expensive operation there is |
-| Rename | Cheap, and breaks every reader instantly |
+### 4. Check rolling-deploy ORM, connection-pool, and CDC hazards
 
-Metadata-only does not mean lock-free. Establish the lock mode, maximum wait, and transaction duration separately from rewrite cost. Keep DDL transactions short and enforce bounded lock and statement timeouts; a queued exclusive lock can disrupt traffic even when the operation itself is quick. Engine examples live in `references/engine-notes.md`.
+- **ORM / PgBouncer / `SELECT *`:** Audit for `SELECT *`, ORM column caches (Hibernate/ActiveRecord/Prisma), and PgBouncer transaction-pooling prepared-statement plan caches (`cached plan must not change result type`) before adding or dropping columns.
+- **CDC & logical replication:** Logical replication (Debezium, pglogical, DMS) often does not auto-replicate DDL and requires valid `REPLICA IDENTITY` and updated column lists. Coordinate subscriber/connector schemas before publisher DDL.
 
-Rename deserves its own warning: it is technically trivial and operationally severe, because it breaks all consumers at the moment it lands with no compatibility window. Use expand/contract instead.
+### 5. Design batched backfills with bloat, WAL, and lag controls
 
-### 3. Use expand and contract
+Never run a single-statement `UPDATE` across millions of rows. Backfill in PK-range batches (e.g., 5k–10k rows), commit every batch, sleep between chunks, make the cursor resumable, and enforce live abort triggers on:
+- **Replication lag** (physical and logical/CDC slots)
+- **Autovacuum / dead-tuple bloat & WAL generation rate** (PostgreSQL MVCC dead tuples, MySQL undo/redo spikes, SQL Server log fullness)
+- **Lock-wait queue depth** on the target table
 
-The pattern that makes zero-downtime change possible. Never change a thing; add the new thing, migrate to it, then remove the old one — across **separate deploys**.
+### 6. State reversibility honestly and rehearse at production volume
 
-To rename `amount` to `amount_minor`:
+Distinguish additive rollback (roll back app, **leave** the new column intact so newly written values are not lost) from destructive DDL (**one-way door** — "restore from backup" is only valid with a tested RTO). Rehearse the exact script on a production-sized copy and record measured timings, peak replica lag, and bloat; if no prod-sized copy exists, mark durations `[unverified]`.
 
-1. **Expand** — add `amount_minor`, nullable. Old code unaffected.
-2. **Dual-write** — deploy code writing both columns. Old code still works.
-3. **Backfill** — populate `amount_minor` for existing rows, in batches (step 4).
-4. **Migrate reads** — deploy code reading `amount_minor`. Both still written.
-5. **Stop writing the old** — deploy.
-6. **Contract** — drop `amount`, only after confirming nothing reads it.
-
-Slow, and each step is independently safe and reversible. Step 6 often waits weeks, and that's correct — the cost of leaving a dead column is nearly zero, and the cost of dropping one something still reads is an outage.
-
-**Every step must leave old and new code both working**, because during a rolling deploy both are running simultaneously. That constraint is what makes the pattern work, and violating it is the most common way a "zero-downtime" migration causes downtime.
-
-### 4. Backfill in batches, never in one statement
-
-A single `UPDATE` over forty million rows holds a lock, blows up the transaction log, and lags replicas.
-
-Batch it: bounded chunks by primary key, a pause between batches, resumable from where it stopped, and monitored for replication lag. It should be safe to stop and restart at any point.
-
-Watch replica lag specifically. A backfill that outruns replication makes read replicas stale, which breaks reporting and any read-your-writes assumption — usually presenting as a mysterious application bug rather than as a database problem.
-
-### 5. Decide the deploy order explicitly
-
-Write it down; it belongs in the runbook.
-
-- **Additive schema first, then application.** The safe default: the column exists before code uses it.
-- **Application first, then destructive schema.** Also safe: stop reading before dropping.
-- **Never both in one step**, and never a destructive change in the same deploy as the code that stops using it.
-
-The rolling-deploy constraint again: for a period, both versions run. Every ordering decision must hold under that.
-
-### 6. Establish reversibility honestly
-
-For each migration: can it be reversed, how long does that take, and what happens to rows written in the meantime?
-
-- **Additive** — application rollback can often leave the new column in place. Dropping it destroys any values written since deployment and is a separate destructive change, not a harmless reversal.
-- **Backfill** — usually not reversible in any meaningful sense, but usually harmless to leave.
-- **Destructive** — **not reversible.** "Restore from backup" is a plan only if someone has tested it and knows the RTO.
-
-Where a migration is irreversible, it is a **one-way door** and must be marked as such in `deploy-runbook`. Everything before it should be verified before crossing.
-
-### 7. Rehearse against production-shaped data
-
-Run the migration against a copy with realistic volume and measure how long it takes. This is the only way to know, and it is exactly the discovery you want to make in advance.
-
-Where no production-shaped copy exists, say so, and treat the timing as `[unverified]` in `release-readiness`. Do not extrapolate from staging — the relationship between a thousand rows and forty million is not linear in the way people assume.
+**Stop** when every DDL statement has verified engine-specific lock behavior, a 6-step expand/contract deploy order (including stop-writing before drop), ORM/CDC checks, backfill abort thresholds, and rehearsal results (or explicit `[unverified]` gaps).
 
 ## Output
 
-Append to `<workspace>/runbooks/deploy-<change>.md`, and summarize in the change log:
+Append to `<workspace>/runbooks/deploy-<change>.md` (creating it with valid OKF v0.3 frontmatter if absent) and summarize in `<workspace>/06b-change-log.md`:
 
 ```markdown
-## Schema change — <description>
+---
+type: Runbook
+title: "Deploy Runbook — Orders Currency Column Migration (Synthetic Example)"
+description: "Six-step expand-and-contract zero-downtime PostgreSQL 16 schema migration for orders.currency_code."
+tags: [db-change-management, postgresql, zero-downtime, expand-contract]
+status: draft
+generated:
+  by: fde-skills/db-change-management
+  at: "2026-04-10T12:00:00Z"
+sources:
+  - id: engine-stats
+    resource: "db:orders-replica-ro (PG 16.4, 2026-04-09)"
+    title: "Production catalog stats and replication topology"
+  - id: rehearsal
+    resource: "db:orders-clone-40m (2026-04-09)"
+    title: "Production-volume rehearsal timings"
+x-fde-engagement: acme-billing-modernization
+x-fde-source-revision: acme/orders-svc@a1b2c3d
+x-fde-confidence: "PG 16.4 lock behavior & 40M-row rehearsal [confirmed]; BI downstream SELECT * audit [inferred]."
+x-fde-owner: "team:orders-platform"
+x-fde-skill: db-change-management
+---
 
-**Table:** `orders` · **Rows:** 40.2M · **Size:** 12 GB · **Replicated:** yes, 2 replicas
-**Engine:** <engine and exact version, with evidence>
+# Deploy Runbook — Orders Currency Column Migration
 
-### Steps
-| # | Deploy | Operation | Expected duration | Lock | Reversible |
+## Executive verdict
+Migrating `orders.legacy_curr` → `orders.currency_code` (40.2M rows, 12 GB, PostgreSQL 16.4, 2 streaming replicas + Debezium CDC) is safe without downtime across **6 separate deploys** `[confirmed]`[^engine-stats]. Rehearsal on a 40M-row clone completed the batched backfill in 94 min with 4s peak replica lag `[confirmed]`[^rehearsal]; Step 6 (`DROP`) is deferred 30 days as a one-way door.
+
+```mermaid
+flowchart LR
+  S1["1. Schema: ADD NULLABLE"] --> S2["2. App: Dual-Write"]
+  S2 --> S3["3. Data: Batched Backfill + NOT VALID->VALIDATE"]
+  S3 --> S4["4. App: Read New Col"]
+  S4 --> S5["5. App: Stop Writing Legacy"]
+  S5 -->|30d soak + 0 readers| S6["6. Schema: DROP Legacy (One-Way Door)"]
+```
+
+## Schema change — `orders.currency_code`
+**Table:** `orders` · **Rows:** 40.2M · **Size:** 12 GB · **Engine:** PostgreSQL 16.4 `[confirmed]`[^engine-stats]
+**Replication & CDC:** 2 streaming replicas + `pub_orders_cdc` (subscriber column added first) · **ORM/Pool:** PgBouncer transaction mode (`SELECT *` removed in PR #811)
+
+| # | Deploy | Operation | Duration (rehearsed) | Lock & Safeguard | Reversible? |
 |---|---|---|---|---|---|
-| 1 | schema | Add nullable currency column | measured in rehearsal | Verify engine/version; bounded lock wait, short transaction | App can roll back leaving column |
-| 2 | app | dual-write currency | — | — | yes |
-| 3 | data | backfill, 10k batches, 200ms pause | ~90 min, resumable | Update/row locks; commit each batch, bounded timeout | n/a |
-| 4 | app | read from currency | — | — | yes |
-| 5 | schema | *(deferred 30d)* drop legacy column | measured in rehearsal | Verify engine/version and bound wait | **NO — one-way door** |
+| 1 | Schema | `ADD COLUMN currency_code char(3) NULL` | 0.2s `[confirmed]`[^rehearsal] | `ACCESS EXCLUSIVE`; `lock_timeout='2s'`, `statement_timeout='10s'` | Yes (app rolls back; leave col) |
+| 2 | App | Deploy dual-write to `legacy_curr` + `currency_code` | — | Rolling-deploy safe | Yes |
+| 3 | Data + Schema | PK-batched backfill (10k rows, 200ms sleep) + `CHECK (currency_code IS NOT NULL) NOT VALID` → `VALIDATE CONSTRAINT` + `CREATE INDEX CONCURRENTLY` | 94m backfill, 6m validate `[confirmed]`[^rehearsal] | `ROW EXCLUSIVE` per batch; `SHARE UPDATE EXCLUSIVE` validate/index; verify `indisvalid=true` | Resumable / drop index concurrently |
+| 4 | App | Deploy reads from `currency_code` (still dual-writing) | — | Rolling-deploy safe | Yes |
+| 5 | App | **Deploy stop writing `legacy_curr`** (writes `currency_code` only) | — | Old pods drained before Step 6 | Yes (re-enable dual-write) |
+| 6 | Schema | *(Deferred 30d)* `DROP COLUMN legacy_curr` | 0.2s `[confirmed]`[^rehearsal] | `ACCESS EXCLUSIVE`, `lock_timeout='2s'`; 0 readers verified | **NO — one-way door** |
 
-### Rehearsal
-Run against a 40M-row copy on <date>: step 3 took 94 min, peak replica lag 4s. ✅
+### Monitoring & abort thresholds during backfill
+- Streaming & logical/CDC replica lag > `30s` → pause cursor automatically.
+- Lock wait on `orders` > `5s` or dead-tuple bloat > `15%` (`n_dead_tup`) → throttle batch size and run `VACUUM orders`.
+- WAL rate > `80 MB/s` → double sleep interval.
 
-### Monitoring during backfill
-- Replica lag < 30s — abort and pause if exceeded
-- Lock waits on `orders` — abort if any statement waits > 5s
+## Gaps and unknowns
+- Ad-hoc Finance SQL scripts using `SELECT * FROM orders` on `bi_readonly` are `[unverified]` — owner: `team:data-analytics` (must confirm before Step 6).
 
-### Rollback
-Steps 1–4 reversible by reverting the deploy; the column can remain. Step 5 is irreversible
-and is scheduled separately, after confirming no reader remains.
+## Related concepts
+- Physical model: [/traces/data-model-orders.md](/traces/data-model-orders.md) (`data-archaeology`)
+- Engine rules: `references/engine-notes.md` (bundled with this skill)
+
+[^engine-stats]: `db:orders-replica-ro (PG 16.4, 2026-04-09)`
+[^rehearsal]: `db:orders-clone-40m (2026-04-09)`
 ```
 
 ## Common traps
 
-**Testing on a small table.** The relationship between a thousand rows and forty million is not what people assume.
-
-**A single-statement backfill.** Lock, transaction log, replica lag, and no way to stop it.
-
-**Ignoring replica lag.** Presents as a mysterious application bug, not a database problem.
-
-**Renaming a column.** Trivial to write, breaks every consumer at once. Expand and contract instead.
-
-**Schema and application in one deploy.** During a rolling deploy both versions run. Every step must work for both.
-
-**Dropping a column in the same release that stops using it.** No compatibility window, no way back.
-
-**Assuming a default value is cheap.** Version-dependent. Historically a full rewrite. Check your engine.
-
-**"We'd restore from backup."** Only a plan if someone has tested it and knows the RTO.
-
-**Not rehearsing at volume.** The duration is the risk, and it's knowable in advance.
+- **Skipping "Stop writing legacy column" before `DROP`.** Dropping a column while app code still writes to it causes an immediate production outage.
+- **Assuming metadata-only DDL is lock-free.** `ACCESS EXCLUSIVE` / MDL / `Sch-M` waits behind long queries and blocks all traffic behind it without a strict lock timeout.
+- **Validating constraints or creating indexes with blocking DDL.** Always use `NOT VALID` → `VALIDATE CONSTRAINT`, `CREATE INDEX CONCURRENTLY` (checking `indisvalid`), or `ALGORITHM=INSTANT` / `gh-ost`.
+- **Single-statement backfill or ignoring autovacuum bloat & WAL.** Blows up dead tuples, stalls replicas, and breaks read-your-writes.
+- **Forgetting ORM column caches, PgBouncer prepared statements, `SELECT *`, and CDC subscribers.** All four break silently during rolling deploys.
+- **Classifying lock risk from staging.** Staging volume hides non-linear lock, bloat, and WAL behavior.

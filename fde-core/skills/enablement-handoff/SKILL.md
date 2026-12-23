@@ -1,174 +1,144 @@
 ---
 name: enablement-handoff
-description: Teach the receiving team to operate and extend what you built, rather than only documenting it - pairing, walkthroughs, deliberately leaving work for them to finish, and confirming they can actually run it without you. Use when an engagement is ending and the team must continue without you, when you have been building alone and knowledge has concentrated, when a team will inherit something unfamiliar, or when the real deliverable is a capable team rather than working code. Distinct from handover-pack, which produces documents.
+description: "Design and verify hands-on capability transfer so the receiving technical team can operate, debug, deploy, roll back, and extend what you built unaided, using a 4-stage ladder (Shadow -> Co-drive -> Reverse-shadow -> Solo) and bus factor >= 2 for critical ops. Use from engagement midpoint when knowledge has concentrated or a team inherits unfamiliar systems. Not for written handover docs (handover-pack) or end-user workflow rollout (adoption-plan)."
 ---
 
 # Enablement handoff
 
-Leaving a team that can carry on.
+Leaving a technical team that can carry on without you.
 
 ## Why this exists
 
-`handover-pack` produces documents. Documents are necessary and they are not sufficient — a team can hold a complete, accurate handover pack and still be unable to operate what you built, because reading a runbook and having executed one are different states.
+`handover-pack` produces documents; reading a runbook and having executed one are different states. An FDE working solo concentrates knowledge further every week until departure leaves a brittle system that decays within a month. Enablement must start at the **engagement midpoint**, deliberately shifting keyboard time to the receiving team while you are still present to watch them succeed — or hit gaps you can still fix.
 
-For many engagements the *actual* deliverable is a team that can continue. The code was never the point; the point was capability that persists. Where that's true and you optimize for shipping instead, you produce a technically successful engagement that decays the month you leave.
+## When this applies / when it doesn't
 
-The mechanism that causes this is worth naming: an FDE working efficiently works alone, and every efficient solo week concentrates knowledge further. By the end you're the only person who understands the thing you were hired to make sustainable. Enablement has to be designed in from the middle of the engagement, because at the end it's too late.
-
-## When this applies
-
-- An engagement is ending and the team must continue
-- You've been building alone and knowledge has concentrated
-- A team is inheriting something unfamiliar
-- The real deliverable is capability, not code
-- **From the midpoint of the engagement**, not the end
-
-## When it doesn't
-
-- Genuinely throwaway work
-- The receiving team already knows this domain better than you
-- Nobody is receiving it — which is a finding to escalate, not a reason to skip this
-- You need documents rather than capability — that's `handover-pack`
-- Intended end users need to adopt a changed business process — that's `adoption-plan`; technical-team enablement can run alongside it
+**Applies:** Engagement is approaching midpoint or close and a permanent team must maintain it; knowledge has concentrated in the FDE; a team inherits an unfamiliar stack or component; capability transfer is part of the engagement goal.
+**Does not apply:** Throwaway spikes; a receiving team that already owns the domain; writing consolidated documentation (`handover-pack`); end-user business process rollout (`adoption-plan`).
+**No receiving team or zero capacity?** That is an organizational blocker, not a reason to skip enablement — escalate immediately via `escalation-and-renegotiation` and record the unstaffed risk in `09-handover.md`.
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and `../_shared/okf-conventions.md`. Use role aliases, never unapproved personal PII.
 
-`<workspace>/02b-ownership.md`, `<workspace>/01-environment.md`, and any runbooks — you need to know who is inheriting this and what they must operate. **Do not wait for `09-handover.md`.** Enablement starts at the midpoint; the handover is written at the end and *links* here.
+- `<workspace>/02b-ownership.md` — who is inheriting the system and key partner contacts
+- `<workspace>/01-environment.md` and `<workspace>/runbooks/deploy-*.md` — what they must run
+- **Do not wait for `09-handover.md`.** Enablement begins at midpoint; handover links here.
 
 ## Procedure
 
-### 1. Work out what they must be able to do
+### 1. Define the verifiable capability syllabus (and Bus Factor >= 2)
 
-Not "understand" — **do**. Concrete, verifiable capabilities:
+List concrete things the team must **do** — never vague "understands X":
+- Run locally, pass tests, and ship a representative change
+- Execute a deploy and a rollback (`deploy-runbook`)
+- Diagnose and mitigate the top 1–2 failure modes
+- Extend the core pattern (e.g., adding a second currency, connector, or rule)
+- Recognize escalation boundaries and reach the right owner
 
-- Run it locally and make a change
-- Deploy it, and roll it back
-- Diagnose the common failure
-- Extend it in the way it's most likely to need extending
-- Know when to ask for help, and whom
+Require **Bus factor >= 2** (at least two engineers reaching Reverse-shadow or Solo) for every critical operational capability (deploy, rollback, incident triage). One enabled person is a single point of failure.
 
-That last one is legitimate and often skipped. A team that knows the boundaries of its own understanding is in far better shape than one that doesn't know what it doesn't know.
+### 2. Calibrate baseline and verify real capacity
 
-Write the list. It's the syllabus, and without it enablement becomes a vague series of chats.
+Ask what the receiving team already knows — teaching fundamentals to seniors wastes trust, and skipping prerequisites loses newcomers. Confirm **protected calendar capacity** with their manager. If no named engineers have allocated time, raise it via `escalation-and-renegotiation` immediately rather than running performative briefings.
 
-### 2. Find out what they already know
+### 3. Climb the 4-stage transfer ladder from midpoint
 
-Ask, don't assume. The gap between "this team has never seen this framework" and "this team wrote the surrounding system and just doesn't know this component" is enormous, and teaching to the wrong assumption wastes everyone's time and is mildly insulting in both directions.
+Move each critical capability deliberately up four observable stages:
 
-Also establish who has **capacity**. Enablement targeted at someone with no time to absorb it is theatre. Better to enable one person properly than to brief five who won't retain it.
+| Stage | Who drives | Verification standard |
+|---|---|---|
+| **1. Shadow** | FDE drives and narrates | Receiver observes real execution; `[inferred]` readiness only |
+| **2. Co-drive** | Paired; receiver drives key steps | FDE navigates; receiver runs commands and edits code |
+| **3. Reverse-shadow** | Receiver drives end-to-end | FDE stays silent unless safety-gated; fixes runbook gaps found |
+| **4. Solo** | Receiver completes unaided | PR merged or staging deploy/rollback passed without FDE help -> `[confirmed]` |
 
-### 3. Stop doing the work yourself, from the midpoint
+From midpoint onward, leave genuine representative work for them (e.g., the 2nd and 3rd instances of a pattern). The extra time spent pairing *is* the deliverable.
 
-The behavioral change that matters most, and the hardest.
+### 4. Rehearse pressure paths and transfer relationships
 
-From roughly the midpoint, deliberately **leave work for them**. Not the trivial parts — genuine, representative pieces, done with your support rather than by you. It will be slower. That's the point: the slowness is the transfer.
+Have the receiving team execute staging deploy + rollback (timed; satisfies `deploy-runbook` rehearsal) and diagnose one simulated failure in staging. Send written warm introductions (drafted and authorized first) to the partner contacts who unlocked you (platform, DBA, downstream teams) and record them in `02b-ownership.md`.
 
-Concretely:
+### 5. Confirm with evidence tags — and stop
 
-- Pair on a real change rather than demonstrating one
-- Let them drive; you navigate. Sit on your hands.
-- Give them the second, third, and fourth instances of a pattern after you did the first
-- Have them write a runbook step and then execute it
-- Review their work rather than doing it
+Tag every capability strictly by evidence:
+- `[confirmed]` — receiver executed Reverse-shadow or Solo while observed (cite PR, staging run, or drill date)
+- `[inferred]` — completed Co-drive or analogous task, not yet solo
+- `[unverified]` — only discussed, presented, or read; **never claim confirmed**
 
-An FDE who delivers everything personally has optimized for the wrong outcome, and it's the single most common failure of this kind of engagement.
-
-### 4. Walk through, don't present
-
-For each capability on the list, have **them** do it while you watch. Not a demo, not a slide deck — hands on keyboard, following the documentation, with you saying as little as possible.
-
-You'll find gaps immediately: a runbook step that doesn't work as written, an assumption you never noticed making, a piece of terminology only you use. Fix them there and then.
-
-The uncomfortable silences are productive. Resist filling them by taking over.
-
-### 5. Rehearse the things that only happen under pressure
-
-Deploy and rollback specifically. Reading a rollback procedure and having executed one are different states of readiness, and the difference only shows at 2am.
-
-Have them run the deploy to a lower environment, and run the rollback. Time it. This doubles as the rehearsal `deploy-runbook` and `release-readiness` require, so it's free.
-
-Where a realistic incident can be simulated cheaply, do that too — break something in staging and let them diagnose it.
-
-### 6. Transfer the relationships, not just the knowledge
-
-You've built connections the team may not have: the person in the platform team who answers quickly, the DBA who explained the locking behavior, the contact at Team D.
-
-Introduce them explicitly, in writing, before you leave. A warm introduction costs one message and saves the receiving team weeks of finding the right person by trial and error.
-
-Record these in `02b-ownership.md` so they survive the introduction.
-
-### 7. Confirm rather than assume
-
-Enablement has an actual test: **can they do the things on the list, without you, while you're still available to watch them fail?**
-
-Check it before you leave, not after. The purpose of confirming early is that there's still time to fix what the check reveals.
-
-Where they can't yet, that's information — say so plainly in the handover, with what's still needed. An honest "the team cannot currently roll this back unaided" is far more useful than a handover implying otherwise, and it's the kind of thing a delivery lead can still act on.
+**Stop** when every critical capability has a recorded stage, bus-factor count, evidence tag, transferred relationship list, explicit escalation boundaries, and honest `Still needed` gaps (or an active escalation if unstaffed).
 
 ## Output template
 
-Write to `<workspace>/09b-enablement.md`. `handover-pack` links here; do not merge the two templates into one file.
+Write to `<workspace>/09b-enablement.md` (`09-handover.md` links here; do not merge them):
 
-```markdown
-# Enablement — <engagement>
+````markdown
+---
+type: Stakeholder Brief
+title: Enablement handoff — <engagement>
+description: Four-stage technical capability transfer checklist, bus-factor coverage, transferred relationships, and remaining gaps.
+tags: [enablement, handoff, operations]
+status: draft
+generated:
+  by: fde-skills/enablement-handoff
+  at: "<YYYY-MM-DDTHH:MM:SSZ>"
+sources:
+  - id: own
+    resource: ./02b-ownership.md
+    title: System ownership map
+  - id: runbook
+    resource: ./runbooks/deploy-refund-currency.md
+    title: Production deploy and rollback runbook
+  - id: drills
+    resource: "PR #431, staging deploy/rollback drill (2026-03-19), fault drill (2026-03-20)"
+    title: Observed enablement exercises
+x-fde-engagement: <engagement-slug>
+x-fde-source-revision: <repo>@<short-SHA>
+x-fde-confidence: "5 of 6 capabilities confirmed via Reverse-shadow/Solo drills; prod deploy bus factor = 1 (gap flagged)"
+x-fde-owner: "team:payments-eng"
+x-fde-skill: enablement-handoff
+---
 
-**Engagement:** <name>
-**Receiving team:** <names> · **Author:** FDE · **Date:** <YYYY-MM-DD>
-**Status:** in progress | confirmed
-**Source revision:** <repo>@<short SHA>
-**Confidence:** what they have demonstrated vs. what you only discussed
+# Enablement handoff — <engagement>
 
-## Capability checklist
+## Executive verdict
+`team:payments-eng` has reached **Solo / Reverse-shadow** on local changes, staging deploy/rollback, and failure diagnosis `[confirmed]`[^drills]. Two gaps remain before full independence: zero engineers have executed a **production** deploy (SoD-paired first run planned), and FinOps reconciliation context sits at **bus factor = 1** (`[inferred]` risk).
 
-| # | They can… | Method | Confirmed | Notes |
-|---|---|---|---|---|
-| 1 | Run locally and make a change | Paired on R2 | ✅ 03-14 | M. Chen and T. Nakamura both |
-| 2 | Deploy to staging | They ran it, I watched | ✅ 03-18 | 12 min, matched the runbook |
-| 3 | Roll back | Rehearsed in staging | ✅ 03-19 | 4 min |
-| 4 | Diagnose the common failure | Simulated pool exhaustion | ✅ 03-20 | Found it in ~15 min |
-| 5 | Extend to a new currency | They did GBP unaided | ✅ 03-21 | PR #431, no help needed |
-| 6 | Know when to escalate | Discussed; boundaries written down | ⚠️ partial | See "still needed" |
+## Capability checklist (4-stage ladder)
+| # | Capability | Highest stage | Bus factor | Evidence & confidence | Notes |
+|---|---|---|---|---|---|
+| 1 | Local build, test & code change | **Solo** | 2/2 | PR #431 merged unaided `[confirmed]`[^drills] | Payments Eng #1 & #2 (`team:payments-eng`) |
+| 2 | Deploy to staging | **Reverse-shadow** | 2/2 | 2026-03-18, 12m `[confirmed]`[^drills] | Found & fixed step 4 typo in runbook |
+| 3 | Execute rollback | **Reverse-shadow** | 2/2 | 2026-03-19, 4m 10s `[confirmed]`[^drills] | Matches `deploy-refund-currency.md` |
+| 4 | Diagnose pool exhaustion | **Reverse-shadow** | 2/2 | 2026-03-20 drill, 15m `[confirmed]`[^drills] | Located alert + runbook branch |
+| 5 | Extend to new currency (GBP) | **Solo** | 1/2 | PR #431 `[confirmed]`[^drills] | Pair Eng #2 on next currency for BF >= 2 |
+| 6 | Escalation boundaries & FinOps recon | **Co-drive** | 1/2 | Walkthrough only `[inferred]` | Written checklist pending drill |
 
-## Work they completed
-<What they did rather than you. The real evidence of transfer.>
-
-- GBP currency support — PR #431, entirely theirs
-- Deploy runbook steps 4–8 — written by T. Nakamura after running it
+## Work completed by receiving team
+- Added GBP currency rule end-to-end (PR #431, zero FDE edits) `[confirmed]`[^drills].
+- Authored runbook verification steps 4–8 after staging rehearsal `[confirmed]`[^runbook].
 
 ## Relationships transferred
-| Who | For what | Introduced |
+| Contact role | Scope | Introduction status |
 |---|---|---|
-| J. Okafor, Platform | Registry and pipeline questions | ✅ 03-15, in #payments |
-| S. Mehta, DBA | Schema changes, locking | ✅ 03-17 |
+| Platform Lead (`team:platform`) | Artifact registry, CI runners, PAM | Introduced 2026-03-15 in `#payments` `[confirmed]` |
+| DBA Lead (`team:dba`) | Schema lock reviews, `V219` migration | Introduced 2026-03-17 `[confirmed]` |
 
-## Still needed
-<Honest. What they can't yet do unaided, and what would close it.>
+## Escalation boundaries
+- Escalate schema locks on >10M-row tables to `team:dba`; escalate cross-team contract breaks to `team:checkout` + `team:release-mgmt`.
 
-- Nobody has run a production deploy — staging only. First prod deploy should be paired with the release engineer.
-- The reconciliation interaction is understood by one person. Single point of failure.
+## Gaps and unknowns
+- **Prod deploy untested by team (`[unverified]`):** Pair first prod release with On-Rota Release Engineer (`team:release-mgmt`).
+- **Bus factor = 1 on FinOps reconciliation (`[inferred]`):** Schedule Reverse-shadow with Payments Eng #2 before handover close; escalate capacity block via `escalation-and-renegotiation` if unscheduled by 2026-03-26.
 
-## Boundaries
-<What they should escalate rather than attempt, and to whom.>
-```
+## Related concepts
+- [Ownership map](./02b-ownership.md)
+- [Deploy runbook](./runbooks/deploy-refund-currency.md)
+- [Handover pack](./09-handover.md)
+````
 
 ## Common traps
 
-**Leaving enablement to the end.** By then knowledge has concentrated for months and there's no time to redistribute it.
-
-**Doing the work because it's faster.** It is faster, and it's the wrong optimization. The slowness of pairing is the transfer.
-
-**Presenting instead of watching.** A demo teaches you what you already know. Their hands on the keyboard teaches you both.
-
-**Filling the silences.** When they're stuck, wait. Taking over ends the learning.
-
-**Enabling people with no capacity.** One person properly is worth five briefed.
-
-**Assuming what they know.** The gap between "never seen this" and "wrote the surrounding system" is enormous.
-
-**Only enabling the happy path.** Rollback and diagnosis are what they'll need under pressure, and reading isn't rehearsing.
-
-**Not transferring relationships.** A warm introduction costs one message and saves weeks.
-
-**Claiming enablement without checking.** It has an actual test. Run it while there's still time to act on the result.
+- **Starting enablement in the final week** after months of solo delivery.
+- **Counting a slide demo or walkthrough as `[confirmed]`** — only Reverse-shadow or Solo proves capability.
+- **Accepting bus factor = 1** on deploy/rollback, or failing to escalate an unstaffed receiving team via `escalation-and-renegotiation`.

@@ -1,192 +1,159 @@
 ---
 name: requirements-to-spec
-description: Turn a vague ask into a testable specification - separate the stated request from the underlying need, write acceptance criteria as observable behavior, state what is explicitly out of scope, and record every assumption with who can confirm it. Use when handed an ambiguous requirement, a one-line ticket, a feature request relayed secondhand, meeting notes, or when someone says "they want us to add X" and nobody has written down what that means. Also use before estimating anything, since an estimate against an unwritten requirement is a guess. Produces the spec that feasibility-probe grounds in real code.
+description: "Convert a vague ask, ticket, or meeting notes into a testable specification (03-requirements.md) separating verbatim ask from underlying need, with observable acceptance criteria, forbidden-actor permissions, out-of-scope boundaries, and top-surfaced assumptions. Use before estimating, designing, or grounding a feature. Not for mapping human workflows (workflow-discovery), picking which problem to solve (use-case-selection), or active incidents (incident-triage)."
 ---
 
 # Requirements to spec
 
-Converting prose into something you can verify against.
+Converting ambiguous prose into something two engineers would build the same way and anyone can verify.
 
 ## Why this exists
 
-An FDE almost never receives requirements from the person who has the problem. They arrive relayed — through a delivery lead, a ticket someone wrote after a meeting, or a conversation with an engineer repeating what they were told. Each hop drops context and silently resolves ambiguity, usually toward whatever the relayer assumed.
+FDEs rarely hear requirements directly from the user with the problem — asks arrive relayed through tickets or meeting notes, silently dropping context at every hop. "Add currency to refunds" sounds clear and conceals five unmade decisions.
 
-The result is a request that sounds specific and isn't. "Add a currency field to refunds" is a sentence everyone nods at, and it conceals at least five decisions nobody has made.
+This skill surfaces those decisions **before** code makes them silently, producing the testable contract that `feasibility-probe` grounds in code, `nfr-baseline` and `security-architecture-review` bound with non-functional/security controls, and `verification-plan` proves.
 
-This skill's job is to surface those decisions **before** they're made accidentally in code, and to write the requirement down in a form where "is it done?" has an answer. Everything downstream depends on it: `feasibility-probe` grounds this spec in code, `verification-plan` maps these criteria to evidence, and `release-readiness` reports against them.
+## When this applies / when it doesn't
 
-## When this applies
+Use for vague or one-line asks, relayed requirements, meeting notes needing structure, or before estimating/designing anything.
 
-- A vague or one-line ask
-- Requirements relayed through intermediaries
-- Before estimating or designing anything
-- Meeting notes that need to become work
-- Nobody can state what "done" means
-
-## When it doesn't
-
-- A well-specified ticket with acceptance criteria already written — check it's testable, then proceed
-- A production incident. Fix it; specify later.
-- Pure investigation with no behavior change — that's an assessment engagement
+Skip for tickets with clear, testable acceptance criteria already written (verify testability and move on), active incidents (`incident-triage`), or pure read-only investigations.
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and follow `../_shared/okf-conventions.md`.
 
-`<workspace>/00-engagement.md` — the sponsor and the real problem from the charter are the frame for everything here.
-
-Read `discovery/workflow-*.md`, `discovery/opportunities.md`, and `outcomes/<initiative>.md` when available. If no problem has been chosen, use `use-case-selection`; if the human process is unclear, use `workflow-discovery`. Existing clear requirements do not need those extra steps.
+- `<workspace>/00-engagement.md` — sponsor, goal, and constraints
+- `discovery/workflow-*.md`, `discovery/opportunities.md`, `outcomes/<initiative>.md` *(optional)* — read when present; if no problem is selected yet run `use-case-selection`, or `workflow-discovery` if the human process is unclear
 
 ## Procedure
 
-### 1. Capture the ask verbatim
+### 1. Capture the ask verbatim with provenance
 
-Record the original wording before you interpret it, redacting restricted information and labeling omissions. Paraphrasing is the first place ambiguity gets silently resolved, and once the paraphrase is written down the original is gone.
+Record the exact original wording (redacting restricted data and labeling omissions) **before** interpreting it, along with role, channel, and date. A sponsor's written requirement and a corridor recollection carry different authority.
 
-Also record **who said it, when, and to whom**. Provenance matters: a requirement from the sponsor and a requirement from a developer's recollection of a corridor conversation are different objects, and should not look identical in the document.
+### 2. Uncover the underlying need
 
-### 2. Find the underlying need
+Ask: **what happens if we do not build this?** Often the real need is adjacent to the ask ("make the export faster" → "we need totals before the 09:00 standup"). Record both, and flag explicitly where they diverge.
 
-For each requirement, ask: **what happens if we don't do this?**
+### 3. Define permitted actors, forbidden actors, and observable change
 
-The answer reveals the real need, which is often adjacent to the request rather than identical. "Make the export faster" may mean "I need the figures before the 9am meeting" — solvable by scheduling, caching, or a partial result, none of which involve optimizing the export.
+For every requirement complete: **who** triggers it, **who is explicitly forbidden** (unauthorized roles, cross-tenant callers, unapproved actors), and **what is observably different outside the system**.
 
-This is where an FDE earns disproportionate credibility. Solving the stated ask when a cheaper solution to the real need existed is a technically successful outcome nobody thanks you for.
+If you cannot name an observable external outcome (API field, persisted record, report line, emitted event, rejected 403), you cannot test it. Explicitly naming forbidden actors and tenant boundaries prevents authorization bugs from being treated as an afterthought.
 
-Record both. Where they differ, say so explicitly — that sentence often changes the shape of the whole engagement.
+### 4. Write testable acceptance criteria (happy, unhappy, and permission paths)
 
-### 3. Identify actors and observable change
+Match existing repo conventions (e.g., Gherkin) if present; otherwise use `Given / When / Then`. Each AC must be **observable, unambiguous, independent, and bounded** (no "etc.").
 
-For each requirement, be able to complete: **who** does **what**, and **what is observably different afterwards?**
+Deliberately specify **unhappy paths** (partial refund, unsupported currency, missing FX rate, pre-migration record) and **forbidden-actor paths** (wrong role or cross-tenant refund attempt returns HTTP 403 with zero state change). **Undecided unhappy paths stay in Open Questions — never invent business rules to make the table look complete.**
 
-If you can't name the actor, you don't have a requirement — you have a technical task in search of a justification. If you can't name the observable difference, you can't test it, and "done" will be a matter of opinion.
+### 5. Write down what is explicitly out of scope
 
-Observable means visible from outside the system: a response contains a field, a report shows a figure, a record appears, a notification is sent. "The service handles currencies correctly" is not observable. "A refund for a EUR order returns `currency: EUR` and an amount matching the original charge" is.
+Scope disputes happen over unstated assumptions ("historical refunds will not be backfilled"). List adjacent features, channels, historical backfills, UI work, and environments excluded — with who agreed.
 
-### 4. Write acceptance criteria
+### 6. Separate requirements from pre-packaged designs
 
-One criterion per behavior, each independently checkable. Use the repository's existing convention if it has one — a Cucumber suite or a ticket template is a convention worth matching, and matching it costs nothing.
+Unpack pre-designed asks ("add a Kafka topic" → "downstream finance needs refund notifications"). Distinguish real organizational constraints (platform standards, published contracts) from one person's design preference (push preferences to `solution-design`).
 
-Absent a house style, plain conditional statements work:
+### 7. Surface assumptions and open questions near the top
 
-> **AC-3** — Given an order placed in EUR, when a full refund is issued, then the refund record stores `currency = EUR` and `amount` equal to the original charge amount.
+Classify every unresolved point as either an **Assumption** (proceeding on a stated default — show impact if wrong and who confirms) or a **Blocking Open Question** (named answerer + asked date). **Place both sections right under `## Underlying need`** so skimming stakeholders see them immediately rather than buried at the bottom.
 
-Each criterion needs to be:
+### 8. Confirm and hand off downstream
 
-- **Observable** — checkable from outside the system
-- **Unambiguous** — two engineers would build the same thing
-- **Independent** — passes or fails on its own
-- **Bounded** — no "and so on", no "etc."
+Draft the confirmation request for requester and sponsor (send only with explicit authorization), asking specifically about **Assumptions** and **Out of Scope**. Hand off explicitly to `nfr-baseline` (performance/data/audit targets), `security-architecture-review` (pre-build trust boundaries & threat model when touching sensitive data, auth, or external calls), and `feasibility-probe` (code grounding).
 
-Cover the unhappy paths deliberately. Most ambiguity hides there: what happens on a partial refund, an unsupported currency, a missing rate, a refund against an order predating the change. Each is a decision somebody must make, and if you don't ask, code will make it silently.
-
-**Undecided unhappy paths stay Open questions, not acceptance criteria.** A spec that invents the behavior so the table looks complete is fiction, and `feasibility-probe` will ground the fiction.
-
-### 5. Write down what's out of scope
-
-The most valuable and most skipped section.
-
-Scope disputes at the end of an engagement are almost never about what was in the spec — they're about what a stakeholder assumed was implied. Writing "historical refunds will not be backfilled" costs one line now and settles an argument later that would otherwise cost days and goodwill.
-
-List what a reasonable person might assume is included and isn't: adjacent features, other channels, historical data, other environments, migration of existing records, UI changes accompanying an API change.
-
-### 6. Separate requirements from design decisions
-
-Requirements that arrive pre-designed are common and worth unpacking: "add a Kafka topic for refund events" is a solution, not a requirement. The requirement underneath is that something needs to know when a refund happens.
-
-Record the requirement, and note the suggested design separately. Sometimes the design constraint is real — a platform standard, an existing contract — and then it's a constraint, which belongs in the charter. Sometimes it's one person's preference wearing a requirement's clothes, and `solution-design` should evaluate it against alternatives.
-
-Do this carefully rather than pointedly. The goal is a better outcome, not demonstrating that someone over-specified.
-
-### 7. Record assumptions and open questions
-
-Every question you couldn't get answered becomes one of:
-
-- **Assumption** — you've picked an answer and are proceeding. State it prominently, because if it's wrong the work changes.
-- **Open question** — genuinely blocking. Name **who can answer it** and whether work can proceed meanwhile.
-
-An assumption nobody sees isn't an assumption; it's a defect waiting for acceptance testing. Put them where a stakeholder skimming the document will read them.
-
-### 8. Get it confirmed
-
-Prepare the spec for the requester and sponsor. Send only with explicit authorization for the action and recipients. Ask specifically about the assumptions and the out-of-scope list, since that's where disagreement hides — people read acceptance criteria and nod; they read "will not be backfilled" and object.
-
-Record who confirmed and when. Unconfirmed, the spec is your interpretation, and should say so in the Confidence line.
+**Stop** once the verbatim ask, underlying need, top-surfaced assumptions/open questions, observable happy/unhappy/forbidden-actor ACs, out-of-scope boundaries, and confirmation status are written. Do not estimate effort or pick implementation architecture here.
 
 ## Output template
 
 Write to `<workspace>/03-requirements.md`:
 
 ```markdown
-# Requirements — <feature>
+---
+type: Specification
+title: Requirements Specification — Multi-Currency Refunds
+description: Testable functional specification, top-surfaced assumptions, forbidden-actor rules, and scope boundaries for multi-currency refunds.
+tags: [requirements, specification, acceptance-criteria, payments]
+status: draft
+generated:
+  by: fde-skills/requirements-to-spec
+  at: "2026-03-14T10:30:00Z"
+sources:
+  - id: ask-ticket
+    resource: "Ticket PAY-418 submitted by Product Lead (team:payments-product), 2026-03-11"
+    title: Original Feature Request PAY-418
+  - id: charter
+    resource: /00-engagement.md
+    title: Engagement Charter
+x-fde-engagement: payments-modernization
+x-fde-source-revision: payments-api@a3f9c1
+x-fde-confidence: "Happy-path ACs and out-of-scope list aligned with Product Lead [inferred]; pre-migration backfill and partial-FX rounding remain [unverified] pending sponsor confirmation."
+x-fde-owner: "team:payments-product"
+x-fde-skill: requirements-to-spec
+---
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** draft | confirmed by <name> on <date>
-**Source revision:** <repo>@<short SHA>
-**Confidence:** <confirmed by the sponsor, or still your interpretation>
+# Requirements — Multi-Currency Refunds
 
-## The ask, as received
-> <verbatim>
+## Executive Verdict
+This spec decomposes PAY-418 ("add currency to refunds") into 4 testable acceptance criteria covering EUR/GBP refunds, pre-migration compatibility, and strict cross-tenant/role denial `[inferred]`[^ask-ticket]. **Two load-bearing items need confirmation before build:** Assumption A1 (no historical backfill) and blocking Open Question Q1 (FX rate date on partial refunds). Route next to `nfr-baseline`, `security-architecture-review`, and `feasibility-probe`.
 
-**From:** <name, role> · **Via:** <direct | relayed by …> · **Date:** <date>
+## The Ask (Verbatim)
+> "Add a currency field to refunds so Finance stops fixing EUR/GBP refund mismatches manually at month-end."
 
-## Underlying need
-<What happens if this isn't done. Where this differs from the ask, say so.>
+**From:** Product Lead (`team:payments-product`) · **Via:** Ticket PAY-418 · **Date:** 2026-03-11
 
-## In scope
-| ID | Requirement | Actor | Observable outcome |
+## Underlying Need
+Month-end finance reconciliation currently takes 14+ minutes per EUR/GBP refund exception because refunds inherit default USD regardless of original order currency `[inferred]`[^ask-ticket]. Without this change, reconciliation discrepancies scale linearly with EU expansion.
+
+## Assumptions (Review First)
+| # | Assumption | Impact if Wrong | Confirmer |
 |---|---|---|---|
-| R1 | | | |
+| A1 | Historical refunds prior to go-live will **not** be backfilled | Requires data-recovery project (original currency absent in legacy rows) | `team:finance-ops` |
+| A2 | Supported currencies match existing order allow-list (`USD`, `EUR`, `GBP`) | Requires new FX vendor onboarding | `team:payments-product` |
 
-## Acceptance criteria
-| ID | Req | Criterion | How it's checked |
-|---|---|---|---|
-| AC-1 | R1 | Given …, when …, then … | automated test / manual / metric |
-
-### Unhappy paths
-| ID | Condition | Expected behavior | Decided by |
-|---|---|---|---|
-
-## Explicitly out of scope
-| Not doing | Why | Who agreed |
-|---|---|---|
-
-## Constraints
-<Platform standards, published contracts, compliance obligations, freeze windows. Distinguish real constraints from suggested designs.>
-
-## Design decisions pushed downstream
-| Arrived as | Actual requirement | To be decided by |
-|---|---|---|
-
-## Assumptions
-| # | Assumption | If wrong | Who can confirm |
-|---|---|---|---|
-
-## Open questions
-| # | Question | Who can answer | Blocking? | Asked on |
+## Open Questions (Review First)
+| # | Question | Answerer | Blocking? | Asked On |
 |---|---|---|---|---|
+| Q1 | For partial refunds on foreign-currency orders, use original order FX rate or refund-date rate? | `team:finance-ops` | **Yes** | 2026-03-14 |
 
-## Confirmation
-| Name | Role | Confirmed | Date |
+## In Scope & Actor Permissions
+| ID | Requirement | Permitted Actor | Forbidden Actor | Observable Outcome |
+|---|---|---|---|---|
+| R1 | Persist & return original order currency on refund | `ROLE_REFUND_WRITE` (same tenant) | Read-only users, other tenants | Refund record & API response contain `currency` matching order |
+| R2 | Reject unsupported currencies | `ROLE_REFUND_WRITE` | Any caller bypassing validation | HTTP 422 with structured error; zero DB write |
+
+## Acceptance Criteria
+| ID | Req | Criterion (`Given / When / Then`) | Verification Method |
 |---|---|---|---|
+| AC-1 | R1 | Given a settled EUR order, when `ROLE_REFUND_WRITE` (same tenant) issues a full refund, then persisted refund & response carry `currency: EUR` and original charge amount. | Automated integration test |
+| AC-2 | R2 | Given a refund request with unsupported currency `JPY`, when submitted, then API returns HTTP 422 (`UNSUPPORTED_CURRENCY`) and writes no row. | Automated unit/API test |
+| AC-3 | R1 | Given a pre-migration order with `currency = NULL`, when refunded, then refund defaults to `USD` without error. | Automated + staging check |
+| AC-4 | R1 | Given a valid EUR order belonging to Tenant A, when a `ROLE_REFUND_WRITE` caller from Tenant B (or a `ROLE_REFUND_READ` caller from Tenant A) attempts a refund, then API returns HTTP 403 and writes no row or event. | Automated authz test |
+
+## Explicitly Out of Scope
+| Excluded Item | Rationale | Agreed By |
+|---|---|---|
+| Backfilling historical refund rows | Original currency not stored on pre-change rows | Pending (`team:finance-ops`) |
+| Daily finance warehouse report schema redesign | Separate reporting phase | `team:payments-product` |
+
+## Constraints & Pushed-Down Designs
+- **Real constraint:** `refund.processed` event must remain backward-compatible for existing consumers.
+- **Pushed to `solution-design`:** Ticket suggested a new Kafka topic; underlying need is notifying finance recon (evaluate additive field vs new topic in ADR).
+
+## Gaps and unknowns
+- Sponsor sign-off on A1, Q1, and Out of Scope is `[unverified]` — owner `team:payments-product` (target 2026-03-18).
+
+## Related concepts
+- Charter: [00-engagement.md](/00-engagement.md)
+- Downstream: `nfr-baseline`, `security-architecture-review`, `feasibility-probe`, `verification-plan`
+
+[^ask-ticket]: Ticket PAY-418 submitted by `team:payments-product` on 2026-03-11.
 ```
 
 ## Common traps
 
-**Paraphrasing the ask.** The original wording carries the ambiguity. Keep it verbatim, then interpret separately.
-
-**Skipping the out-of-scope section.** One line now; days of argument later.
-
-**Criteria that aren't observable.** "Handles errors gracefully" cannot be tested and will be disputed. Name the error, name the behavior.
-
-**Ignoring the unhappy paths.** That's where the ambiguity is concentrated, and where code will otherwise decide for you.
-
-**Accepting a design as a requirement.** Ask what it's for. Sometimes it's a real constraint; sometimes it's a preference that would lose a fair comparison.
-
-**Hiding assumptions at the bottom.** If it changes the work when wrong, put it where a skimming stakeholder sees it.
-
-**Specifying alone.** A spec nobody confirmed is your interpretation. That's fine to proceed on — say so in the Confidence line rather than letting it read as agreed.
-
-**Estimating here.** This skill produces the spec. `feasibility-probe` grounds it in code and `estimation` sizes it. An estimate written before the code has been looked at is a number people will hold you to.
+- **Burying assumptions and open questions at the bottom** where skimming sponsors miss them.
+- **Omitting forbidden-actor / cross-tenant criteria** or inventing answers to undecided unhappy paths.
+- **Paraphrasing away the verbatim ask**, skipping Out of Scope, or estimating effort before `feasibility-probe`.

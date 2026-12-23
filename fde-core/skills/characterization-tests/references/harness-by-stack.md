@@ -1,104 +1,115 @@
 # Test harness by stack
 
-Load the section matching the stack detected in step 2 of `repo-recon`. **Use what the repository already uses** — introducing a new test framework as a side effect of characterizing legacy code is its own, larger change, and it will be the thing the review argues about.
+Load the section matching the stack detected in `01-environment.md` or `../_shared/stack-detection.md`. **Use what the repository already uses** — introducing a new test framework as a side effect of characterizing legacy code is its own larger change and becomes the thing reviewers argue about.
 
 ## First: find the existing convention
 
-Before choosing anything, establish what's already there.
+Before choosing anything, establish what the build already pulls in and inspect a recent test file:
 
 ```bash
 # What test framework does the build actually pull in?
-grep -rniE "junit|testng|xunit|nunit|pytest|unittest|jest|vitest|mocha|rspec|minitest|testify|criterion" \
-  pom.xml build.gradle* package.json *.csproj pyproject.toml requirements*.txt Gemfile go.mod Cargo.toml mix.exs 2>/dev/null | head
+git grep -niE "junit|testng|xunit|nunit|pytest|unittest|jest|vitest|mocha|rspec|minitest|phpunit|pest|testify|criterion|exunit|pgtap|tsqlt" \
+  -- pom.xml 'build.gradle*' package.json '*.csproj' pyproject.toml 'requirements*.txt' Gemfile composer.json go.mod Cargo.toml mix.exs 2>/dev/null | head -20
 
-# Copy the shape of a neighbouring test
-find . -path "*test*" -name "*.*" -newer README.md 2>/dev/null | head -5
+# Locate existing test files and the most recently modified ones
+git ls-files '*test*' '*spec*' '*_test.*' | head -20
+git log -n 5 --name-only --pretty=format: -- '*test*' '*spec*' '*_test.*' | grep -v '^$' | head -5
 ```
 
-Read one recent test file before writing yours. Match its naming, fixture setup, assertion style, and mocking approach. See `safe-change` step 2 — idiom matching applies to tests just as much as production code.
+Read one recent test file before writing yours. Match its naming, fixture setup, assertion style, and fake/stub approach.
+
+---
+
+## Determinism & Scrubber Checklist
+
+Snapshots and golden files that flake get deleted. Before committing any characterization baseline, verify every item below:
+
+- [ ] **Clock & timezone frozen:** Inject a fixed UTC clock (`freezegun`, `Clock.fixed`, `vi.useFakeTimers`, `Timecop`, `Carbon::setTestNow`) and set `TZ=UTC` so date boundaries and DST never drift.
+- [ ] **RNG seeded:** Pass an explicit fixed seed (or deterministic fake generator) for any random IDs, sampling, jitter, or tie-breaking.
+- [ ] **Volatile values scrubbed:** Replace generated UUIDs/ULIDs, request IDs, timestamps, ephemeral ports, and DB auto-increment IDs with deterministic indexed placeholders (`<UUID-1>`, `<TS>`, `<PORT>`, `<ID-1>`) before comparing against the golden file.
+- [ ] **Canonical ordering & locale:** Sort JSON object keys (`sort_keys=True` / canonical serializer), sort unstable set/map outputs, add explicit `ORDER BY` to every SQL snapshot query, normalize `\r\n` -> `\n`, and pin locale (`LC_ALL=C` / `en_US.UTF-8`).
+- [ ] **Auto-update disabled in CI:** Confirm snapshot update flags (`-u`, `--snapshot-update`, `INSTA_UPDATE=always`, `-update`) are **off** in CI so regressions fail loudly instead of rewriting the baseline.
 
 ---
 
 ## Approval / snapshot testing
 
-The core technique for characterization: write the output to a file, review it once, commit it as the baseline. Subsequent runs diff against it.
+Write the scrubbed output to a file, eyeball it once for catastrophe, and commit it as the baseline. Hand-rolling a file diff is often cleaner than adding a new dependency.
 
-| Stack | Library | Notes |
+| Stack | Library / Pattern | Notes |
 |---|---|---|
-| JVM | ApprovalTests, JsonUnit, or hand-rolled file compare | Hand-rolled is fine and often clearer |
-| .NET | Verify, ApprovalTests.Net | Verify is the current default |
-| Node / TS | Jest/Vitest built-in snapshots | `toMatchSnapshot()`; beware auto-update on CI |
-| Python | pytest + syrupy, or `--snapshot-update` patterns | |
-| Go | golden files — `-update` flag convention | Idiomatic and widely used; no library needed |
-| Rust | `insta` | Excellent; `cargo insta review` |
-| Ruby | `approvals` gem, or RSpec + fixture compare | |
-| Elixir | Hand-rolled compare of captured output; no stock snapshot lib | Tests live in `*_test.exs`; ExUnit. No approval framework unless the repo already has one. |
-
-**Watch the auto-update trap.** Snapshot frameworks can regenerate baselines on failure. If that runs in CI, a behavior change silently rewrites the baseline and the test never fails. Confirm update mode is off in CI before relying on any of these.
-
-Hand-rolling is entirely reasonable: serialize the output, compare to a committed file, print a diff on mismatch. Fewer moving parts and no dependency to justify.
+| JVM | ApprovalTests, JsonUnit, or hand-rolled file compare | Hand-rolled is clear and dependency-free |
+| .NET | Verify, ApprovalTests.Net | Verify includes built-in GUID/DateTime scrubbers |
+| Node / TS | Jest / Vitest `toMatchSnapshot()` / `toMatchFileSnapshot()` | Verify `--updateSnapshot` is never set in CI |
+| Python | `pytest` + `syrupy`, or hand-rolled golden JSON diff | `json.dumps(..., sort_keys=True, indent=2)` |
+| Go | Golden files with `-update` flag in `testdata/` | Idiomatic; zero dependencies |
+| Rust | `insta` (`cargo insta review`) | Supports redactions for timestamps/UUIDs |
+| Ruby | `approvals` gem, or RSpec fixture diff | Freeze time with `ActiveSupport::Testing::TimeHelpers` |
+| Elixir | Hand-rolled ExUnit fixture diff | Tests live in `*_test.exs`; deterministic term formatting |
+| PHP | PHPUnit / Pest (`spatie/phpunit-snapshot-assertions`) | Hand-rolled `assertJsonStringEqualsJsonFile` needs no extra pkg |
+| SQL | pgTAP / tSQLt / dbt test or sorted CSV golden export | Always enforce deterministic `ORDER BY` + rolled-back tx |
 
 ---
 
 ## Substituting dependencies at the seam
 
+**Prefer hand-written fakes over interaction mocks.** A mock asserts *how* internals are called (breaking during pure refactors); a fake supplies *behavior* so internals can be reshaped freely.
+
 | Stack | Common approach |
 |---|---|
-| JVM | Mockito, or hand-written fakes; constructor injection is the cleanest seam |
-| .NET | Moq / NSubstitute; interface + DI |
-| Node / TS | `jest.mock`, dependency injection, or `nock` for HTTP |
-| Python | `unittest.mock.patch`, `monkeypatch`, `responses` for HTTP |
-| Go | Interfaces + hand-written fakes; `httptest` for HTTP |
-| Rust | Trait objects + hand-written fakes; `mockall` if already present |
-| Ruby | RSpec doubles; `webmock` for HTTP |
-| Elixir | Pass fakes into the function; `Mox` only if the repo already uses it |
-
-**Prefer hand-written fakes over mocks for characterization.** A mock asserts *interactions*, which couples the test to the current implementation — exactly what you're about to refactor. A fake supplies *behavior* and lets the implementation change freely underneath. Characterization tests that break during a pure refactor have failed at their one job.
+| JVM | Constructor injection + hand-written fakes; Mockito only if already used |
+| .NET | Interface + DI + hand-written fakes; Moq / NSubstitute if present |
+| Node / TS | Dependency injection / module fakes; `msw` or `nock` for HTTP |
+| Python | Function/constructor args + fakes; `monkeypatch`, `responses` / `respx` |
+| Go | Small interfaces + hand-written fakes; `httptest` |
+| Rust | Trait objects / generics + fakes; `mockall` only if already present |
+| Ruby | Injectable collaborators + fakes; `webmock` / `vcr` for HTTP |
+| Elixir | Pass fake module/function as argument; `Mox` only if already present |
+| PHP | Interface + constructor DI fakes; `Http::fake()` (Laravel) / Guzzle `MockHandler` |
+| SQL | Temporary tables / CTE fixture inputs inside a transaction rolled back after assertion |
 
 ---
 
 ## Testing at a coarse boundary
 
-When there's no usable seam in the code, characterize from outside it. This requires no source change and no understanding of internals, which is often the fastest route into hostile legacy code.
+When no internal seam exists, characterize from outside the component with zero production edits:
 
-**HTTP boundary** — record request/response pairs and replay them:
+**HTTP / service boundary** — replay realistic sanitized requests and snapshot status + scrubbed body:
 
 | Stack | Tooling |
 |---|---|
-| JVM | WireMock, MockWebServer, Spring `MockMvc`, RestAssured |
+| JVM | Spring `MockMvc`, WireMock, MockWebServer, RestAssured |
 | .NET | `WebApplicationFactory`, WireMock.Net |
-| Node | `supertest`, `nock` |
-| Python | `pytest` + `TestClient` / `requests-mock` |
-| Go | `httptest.Server` |
-| Rust | `axum-test`, `wiremock` |
+| Node / TS | `supertest`, `msw`, `nock` |
+| Python | `pytest` + FastAPI/Flask `TestClient`, `responses` / `requests-mock` |
+| Go | `httptest.Server`, `httptest.NewRecorder` |
+| Rust | `axum-test` / `tower::ServiceExt`, `wiremock` |
+| Ruby | RSpec request specs (`rack-test`), `webmock`, `vcr` |
+| Elixir | `Phoenix.ConnTest`, `Plug.Test`, `Bypass` |
+| PHP | PHPUnit + Symfony `WebTestCase` / Laravel `$this->getJson()`, Guzzle `MockHandler` |
+| SQL | Stored-proc / view harness (`pgTAP`, `tSQLt`, or `psql -v ON_ERROR_STOP=1` inside `BEGIN; ... ROLLBACK;` diffing sorted query output) |
 
-**Process / CLI boundary** — invoke the binary, capture stdout/stderr and exit code, snapshot all three. Crude, effective, and completely stack-independent.
+**Process / CLI boundary** — invoke the binary with fixed env (`TZ=UTC`, `LC_ALL=C`), capture stdout, stderr, and exit code, scrub volatile values, and snapshot all three.
 
-**Database state** — set up known rows, run the operation, snapshot the resulting state. Containerized databases (Testcontainers and equivalents) make this practical where the team already uses them. Where they don't, a transaction rolled back after each test is usually enough.
-
----
-
-## Verifying the test can fail
-
-Every stack, same discipline — mutate the code, confirm red, revert. See step 5 of the skill.
-
-Where a mutation-testing tool already exists in the repo (PIT, Stryker, mutmut, `cargo-mutants`, `go-mutesting`), it automates this. Do **not** introduce one just for this purpose; a manual mutation of the specific line you care about takes thirty seconds and proves the same thing.
+**Database state** — seed known rows, run the unit of work, query sorted rows from affected tables, snapshot the result, and roll back (or use existing Testcontainers if already configured).
 
 ---
 
-## Coverage confirmation
+## Verifying the test can fail & confirming coverage
 
-To confirm your tests actually reach the change site:
+Every stack follows Step 5 of the skill: mutate a condition or constant at the change site on a disposable local copy, confirm the characterization test fails, then revert. Do not introduce a mutation framework (PIT, Stryker, `mutmut`, `cargo-mutants`) just for one characterization pass.
 
-| Stack | Tool |
+| Stack | Coverage tool |
 |---|---|
 | JVM | JaCoCo |
-| .NET | coverlet |
-| Node / TS | `c8`, `nyc`, or built into Jest/Vitest |
+| .NET | `coverlet` |
+| Node / TS | `c8`, `v8` / `istanbul` in Jest/Vitest |
 | Python | `coverage.py` / `pytest-cov` |
 | Go | `go test -cover -coverprofile` |
-| Rust | `cargo-llvm-cov`, `tarpaulin` |
-| Ruby | SimpleCov |
-| Elixir | `mix test --cover` / ExCoveralls if present |
+| Rust | `cargo-llvm-cov` |
+| Ruby | `SimpleCov` |
+| Elixir | `mix test --cover` |
+| PHP | PHPUnit `--coverage-text` (Xdebug / PCOV) |
+| SQL | Execution-path branch probes (seed inputs hitting each `CASE` / `WHERE` branch; verify row counts) |
 
-Where no tool is available or installing one is blocked, a temporary `throw`/`panic` at the change site proves reachability just as well: run the tests, confirm they fail, remove it.
+If no coverage tool is available, a temporary `throw`/`panic`/`RAISE EXCEPTION` at the change site proves reachability just as reliably.

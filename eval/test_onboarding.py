@@ -51,8 +51,8 @@ class OnboardingTests(unittest.TestCase):
     def test_exercises_and_second_round(self):
         for lesson, track, count, symptom in [
             ("billing-refunds", "assessment", 8, "EUR (7, 500, 'USD')"),
-            ("ai-support-assistant", "ai", 51, "retail custom ('30 days', 'v1')"),
-            ("enterprise-integration", "integration", 49, "('south', 42, 2)"),
+            ("ai-support-assistant", "ai", 57, "retail custom ('30 days', 'v1')"),
+            ("enterprise-integration", "integration", 56, "('south', 42, 2)"),
         ]:
             with self.subTest(lesson=lesson):
                 folder = self.home / lesson

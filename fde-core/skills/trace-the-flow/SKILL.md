@@ -1,179 +1,152 @@
 ---
 name: trace-the-flow
-description: Follow one concrete business operation end to end through every layer and process boundary - entry point, orchestration, persistence, messaging, downstream calls, and the error and retry paths - producing a sequence narrative with a citation at every hop. Use when you need to know how something actually works before changing it, when asked "what happens when a customer does X", when debugging behavior you cannot explain from reading one file, or when a change lands on a request path you have not walked. Traces one operation deeply rather than mapping the whole system - run repo-recon first for breadth.
+description: "Walk one concrete business operation end to end across code layers, data mutations, auth/tenant/correlation propagation, process/transaction boundaries, and error/retry paths, producing a cited Execution Trace with a Mermaid sequence diagram. Use before modifying an unfamiliar request path or debugging cross-layer behavior. Not for repo breadth (repo-recon), human processes (workflow-discovery), or history (git-archaeology)."
 ---
 
 # Trace the flow
 
-Walking one operation from end to end.
+Walking one concrete software operation from entry to side effects — citing every hop and refusing to guess.
 
 ## Why this exists
 
-`repo-recon` tells you where things are. It does not tell you what actually happens, and in a layered enterprise system those are very different questions. The call path for "customer places an order" typically crosses eight files, two process boundaries, a transaction, a message queue, and three error handlers — none of which is visible from any single file.
+`repo-recon` shows where components live; it does not show what actually executes. A single business action ("customer places an order") routinely crosses filters, DI proxies, transactions, data mutations, queues, and error handlers invisible from any single file.
 
-The specific danger this skill addresses is **plausible reconstruction**. Reading a controller and a service, it's easy to assemble a mental model that is coherent, confident, and wrong — because the actual dispatch goes through a framework-configured interceptor, or an event listener registered in XML, or a strategy selected by a config value. That model then becomes the basis for a change, and the change breaks something invisible.
+The danger is **plausible reconstruction** — bridging an unseen hop with a confident guess. This skill requires a `path:line` citation at every hop and marks every unseen boundary explicitly `[unverified]`.
 
-A trace with a citation at every hop is the antidote. Where you can't establish a hop, the trace says so rather than bridging the gap with a reasonable guess.
+## When this applies / when it doesn't
 
-## When this applies
+Use before modifying a request/job path you have not walked, when asked "what happens in code when a user does X?", when symptoms and causes span components, or before changing an integration.
 
-- Before changing anything on a request path you haven't walked
-- "What happens when a customer does X?"
-- Behavior you can't explain from reading one file
-- Debugging where the symptom and the cause are in different components
-- Understanding an integration before modifying it
-
-## When it doesn't
-
-- You need breadth, not depth — run `repo-recon`
-- The system is small enough to read outright
-- You need the data model rather than the control flow — that's `data-archaeology` *(fde-data)*; if unavailable, record the data-model gap rather than claiming a complete analysis.
-- You need to know *why* the code is shaped this way — that's `git-archaeology`
+Skip for repo-wide cartography (`repo-recon`), mapping human/manual business processes (`workflow-discovery`), deep data-model profiling (`data-archaeology` *(fde-data)*), or historical intent (`git-archaeology`).
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and follow `../_shared/okf-conventions.md`.
 
-- `<workspace>/02-system-map.md` — you need to know the entry points before following one
-- Ideally `<workspace>/01-environment.md` — being able to *run* the flow turns `[inferred]` hops into `[confirmed]` ones cheaply
+- `<workspace>/02-system-map.md` *(recommended)* — identifies entry points and external dependencies
+- `<workspace>/01-environment.md` *(optional)* — running the flow locally upgrades `[inferred]` hops to `[confirmed]`
 
 ## Procedure
 
-### 1. Pick exactly one operation, named in business terms
+### 1. Pick one concrete operation in business terms
 
-Not "the OrderController" — **"a customer places an order with a saved card."**
+Name it for the business action, not a class (`traces/customer-places-order.md`, never `traces/OrderController.md`). Pick one concrete variant (*"saved card, EUR, existing customer"*) and note excluded branches rather than tangling every branch into one diagram.
 
-Two reasons. A business-named trace is findable later by someone who doesn't know the class names, and it forces you to pick a *concrete* path rather than a general one. "Order placement" branches; "order placement with a saved card, in EUR, for an existing customer" does not.
+### 2. Find the true entry point (including what runs before the handler)
 
-Where variants matter, trace the main one and note the branch points. Tracing every variant at once produces a document nobody can follow.
+Check gateways, ingress rules, servlet filters, middleware, auth interceptors, and transaction proxies executing *before* the controller or consumer method — they routinely mutate requests, resolve tenants, and open transactions.
 
-### 2. Find the true entry point
+### 3. Follow every hop, citing code, data mutations, and indirection
 
-From the system map. Be careful here: the apparent entry point is often not the first thing that runs. Filters, middleware, interceptors, and authentication layers execute before the handler, and they frequently do things that matter — tenant resolution, transaction demarcation, request mutation.
+At each hop record: **where it lives (`path:line`), what it executes, what data it mutates** (tables inserted/updated/deleted, cache keys written, events emitted, external state changed), **and what it passes forward**.
 
-Check what's configured to run before the handler, not just the handler.
+Whenever control disappears (DI, events, reflection, DB triggers/CDC, gateways, feature flags, mainframe/batch), consult `references/following-indirection.md`. If still unresolved, **write the gap into the trace as `[unverified]`** with what resolves it — never bridge with a guess.
 
-### 3. Follow each hop, citing as you go
+### 4. Mark every boundary crossing and context propagation
 
-At every step record: **what is called, where it's defined, what it does, and what it passes on.**
+Flag every boundary explicitly: **Process/network**, **Transaction** (start, commit, rollback, and anything executing *outside* it), **Thread/async**, **Message queue** (delivery semantics + consumer idempotency), and **Team ownership**.
 
-The discipline that makes this useful is refusing to skip. When you can't find where control goes next, you have hit indirection — read `references/following-indirection.md`, which covers dependency injection, dynamic dispatch, event buses, reflection, config-driven wiring, aspect-oriented interception, and code generation. Those mechanisms are why a call path disappears, and each has a way of being resolved.
+At every thread, async, queue, and network boundary, verify **auth, tenant-context, and correlation-ID propagation**: does the caller's role/tenant context survive async handoffs (or get lost from a thread-local?), is tenant filtering enforced at the data layer, and does a correlation ID travel end to end for debugging?
 
-If after that you still can't establish the next hop, **write the gap into the trace**:
+### 5. Trace unhappy paths, timeouts, and idempotency
 
-> `OrderService:88` publishes `OrderPlaced`. Consumers not established `[unverified]` — no subscription found in this repo; likely in another service. Resolve by searching the org's repos for the event name, or asking the platform team.
+For each hop check: where exceptions are caught, retry count/backoff, **whether retries are idempotent**, explicit timeouts (an unset timeout is a finding), circuit breakers/fallbacks, caller error shape, and whether partial failure leaves inconsistent state.
 
-A trace with a labelled gap is useful. A trace that bridges the gap with a plausible guess is dangerous, because it reads identically to the parts you verified.
+### 6. Verify by running locally (with clean instrumentation hygiene)
 
-### 4. Mark every boundary crossing
+Where runnable locally or in a disposable test, execute the flow with a debugger or temporary local log statements to upgrade `[inferred]` hops to `[confirmed]`.
 
-Boundaries are where behavior gets surprising and where changes break things. Flag each one explicitly:
+**Local-only instrumentation hygiene:** Keep temporary probes strictly local, never log secrets or real PII, remove all temporary debug lines afterward, and confirm `git status` / `git diff` is clean before finishing. If you cannot run the flow, state so in `x-fde-confidence`.
 
-| Boundary | Why it matters |
-|---|---|
-| **Process / network** | Can fail, time out, retry, or partially succeed |
-| **Transaction** | Where it starts, commits, rolls back — and what's *outside* it |
-| **Thread / async** | Ordering is no longer guaranteed; context may not propagate |
-| **Message queue** | Delivery may be at-least-once; consumers may be idempotent, or may not be |
-| **Team ownership** | Changes here need coordination, not just code |
+### 7. Stop at the operation's boundary
 
-The transaction boundary deserves particular attention. Work that happens outside the transaction — an email, an event publish, a cache write — will not roll back, and that asymmetry is the source of a large share of production data inconsistencies.
+Record external/downstream services as endpoints rather than recursively tracing every downstream repo. If a downstream service is where the real problem lives, open a separate trace for it.
 
-### 5. Follow the unhappy paths
-
-Most traces only follow the success case, which is the least interesting one. For each hop ask: what happens if this fails?
-
-- Is the exception caught, and where?
-- Is it retried? How many times, with what backoff, and is the operation idempotent?
-- Is there a timeout, and what is it? An unset timeout is a finding.
-- Is there a circuit breaker or fallback?
-- What does the caller see?
-- Is anything left in an inconsistent state?
-
-Retry against a non-idempotent operation is a bug waiting for a slow downstream. It is common, it is invisible in the success path, and finding one is often the most valuable output of a trace.
-
-### 6. Verify by running it, where you can
-
-If you can execute the flow, do. Add logging or a breakpoint and confirm the path you reconstructed is the path taken. This is the cheapest possible upgrade from `[inferred]` to `[confirmed]`, and reconstructions are wrong more often than they feel.
-
-Where you can't run it, say so in the Confidence line.
-
-### 7. Stop at the boundary of your question
-
-A trace can expand forever — every downstream call is another trace. Stop when you've covered the operation you named, and record downstream systems as endpoints rather than following into them.
-
-If a downstream turns out to be where the interesting behavior is, that's a *second* trace with its own document.
+**Stop** once the concrete scenario's entry point, every in-scope hop with citations and data mutations, all boundary crossings (including auth/tenant/correlation propagation), unhappy-path/idempotency findings, Mermaid sequence diagram, and `[unverified]` gaps are recorded in `<workspace>/traces/<business-operation>.md`.
 
 ## Output template
 
 Write to `<workspace>/traces/<business-operation>.md`:
 
 ```markdown
-# Trace — <operation in business terms>
+---
+type: Execution Trace
+title: Execution Trace — Customer Places EUR Order (Saved Card)
+description: End-to-end cited control flow, data mutations, boundary crossings, and retry risks for EUR order placement.
+tags: [trace, execution-flow, payments, transactions, idempotency]
+status: draft
+generated:
+  by: fde-skills/trace-the-flow
+  at: "2026-03-14T14:10:00Z"
+sources:
+  - id: repo
+    resource: "repo:payments-api@a3f9c1"
+    title: Payments API Source
+  - id: sys-map
+    resource: /02-system-map.md
+    title: System Map
+x-fde-engagement: payments-modernization
+x-fde-source-revision: payments-api@a3f9c1
+x-fde-confidence: "Hops 1–7 [confirmed] by reading source and running integration test; OrderPlaced downstream consumers [unverified]."
+x-fde-owner: "team:payments-eng"
+x-fde-skill: trace-the-flow
+---
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** draft
-**Source revision:** <repo>@<short SHA>
-**Confidence:** <how much is confirmed by running it vs. read>
-**Verified by running:** yes / no — <how>
+# Trace — Customer Places EUR Order (Saved Card)
 
-## Operation
-<The concrete scenario, in business terms. State the variant traced and the ones not traced.>
+## Executive Verdict
+The happy path crosses 7 in-repo hops (verified locally via `OrderFlowIT` with clean `git status`) `[confirmed]`[^repo], and surfaces **two high-risk findings**: hop 4 retries `POST /reserve` 3× with **no idempotency key** (risk of double-reserving inventory on slow responses), and hop 7 publishes `OrderPlaced` **outside the DB transaction** (crash between commit and publish silently drops the event) `[confirmed]`[^repo].
 
-## Sequence
+## Sequence Diagram
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant F as AuthFilter
+  participant S as OrderService
+  participant Inv as inventory-service
+  participant DB as payments-db
+  participant K as Kafka (OrderPlaced)
+  C->>F: POST /api/orders (JWT + X-Correlation-Id)
+  F->>S: tenant_id & correlation_id set in MDC/ThreadLocal
+  Note over S,DB: Transaction opens (OrderService:88)
+  S->>Inv: POST /reserve (2s timeout, 3x retry, NO idempotency key)
+  Inv-->>S: 200 OK (reservation_id)
+  S->>DB: INSERT orders, order_lines
+  Note over S,DB: Transaction commits (OrderService:132)
+  S->>K: Publish OrderPlaced (OUTSIDE transaction; X-Correlation-Id header)
+```
 
-| # | Where | What happens | Boundary | Confidence |
+## Hop-by-Hop Sequence & Data Mutations
+| # | Location | Action & Data Mutation | Boundary / Context Propagation | Confidence |
 |---|---|---|---|---|
-| 1 | `AuthFilter:34` | Resolves tenant from JWT, sets thread-local | — | confirmed |
-| 2 | `OrderController:44` | Validates payload, maps to command | — | confirmed |
-| 3 | `OrderService:88` | **Opens transaction** | transaction start | confirmed |
-| 4 | `InventoryClient:22` | HTTP POST to inventory-service, 2s timeout | **network** | confirmed |
-| 5 | `OrderRepository:140` | Inserts order + lines | — | confirmed |
-| 6 | `OrderService:132` | **Commits** | transaction end | confirmed |
-| 7 | `EventPublisher:19` | Publishes `OrderPlaced` — **outside the transaction** | queue | confirmed |
-| 8 | ? | Consumers unknown | — | **unverified** |
+| 1 | `AuthFilter.java:34` | Validates JWT, resolves `tenant_id`, reads `X-Correlation-Id` into MDC | Ingress → App (ThreadLocal) | `[confirmed]`[^repo] |
+| 2 | `OrderController.java:44` | Schema-validates payload, maps to `PlaceOrderCmd` | — | `[confirmed]`[^repo] |
+| 3 | `OrderService.java:88` | `@Transactional` proxy opens JDBC transaction | **Transaction start** | `[confirmed]`[^repo] |
+| 4 | `InventoryClient.java:22` | `POST /reserve` (mutates remote stock); forwards `X-Correlation-Id` & `X-Tenant-Id` | **Network** (2s timeout) | `[confirmed]`[^repo] |
+| 5 | `OrderRepository.java:140` | `INSERT` into `orders` & `order_lines` scoped by `tenant_id` | Persistence write | `[confirmed]`[^repo] |
+| 6 | `OrderService.java:132` | Commits DB transaction | **Transaction end** | `[confirmed]`[^repo] |
+| 7 | `EventPublisher.java:19` | Publishes `OrderPlaced` (carries `tenant_id`, `correlation_id`) — outside tx | **Queue** (at-least-once) | `[confirmed]`[^repo] |
+| 8 | External consumer | `OrderPlaced` subscribers outside `payments-api` | **Team / repo boundary** | `[unverified]` |
 
-## Boundaries
-| Boundary | Where | Implication |
-|---|---|---|
-| Transaction | opens `OrderService:88`, commits `:132` | Event publish at `:19` is outside it — will not roll back |
-
-## Error and retry behavior
-| Hop | On failure | Retry | Idempotent? | Caller sees |
+## Error, Timeout & Idempotency Analysis
+| Hop | On Failure | Retry / Backoff | Idempotent? | Caller Sees |
 |---|---|---|---|---|
-| 4 | `InventoryException` | 3×, 100ms fixed | **No** `[confirmed: no idempotency key sent]` | 503 |
+| 4 | `InventoryTimeoutException` | 3×, 100ms fixed | **No** (`InventoryClient.java:29` sends no key) | HTTP 503 |
+| 7 | `KafkaTimeoutException` | 2× async (MDC lost on worker thread!) | Consumer unknown `[unverified]` | HTTP 201 (order committed, event lost) |
 
-## Findings
-<Things worth someone's attention. This section is often the real output.>
+## Gaps and unknowns
+- Consumers of `OrderPlaced` and their idempotency guarantees are `[unverified]` — owner `team:fde-delivery` to inspect `finops-batch` once repo access clears.
+- Variant excluded: new-card 3DS challenge flow (separate trace if needed).
 
-- Retry at hop 4 is not idempotent — a slow downstream could double-reserve inventory `[confirmed]`
-- Event publish at hop 7 is outside the transaction — a crash between commit and publish loses the event `[confirmed]`
+## Related concepts
+- System map: [02-system-map.md](/02-system-map.md)
+- Next: `blast-radius`, `feasibility-probe`
 
-## Gaps
-| # | What's unknown | Why it matters | To resolve |
-|---|---|---|---|
-| 1 | Consumers of `OrderPlaced` | Can't assess blast radius of a schema change | Search org repos, or ask platform team |
-
-## Not traced
-<Variants and downstream systems deliberately excluded, so a reader knows the limits.>
+[^repo]: `payments-api@a3f9c1` source inspection + local `OrderFlowIT` run (temporary logs removed; `git status` clean).
 ```
 
 ## Common traps
 
-**Bridging a gap with a plausible guess.** The failure this skill exists to prevent. An unverified hop must be labelled, because it reads identically to a verified one.
-
-**Missing what runs before the handler.** Filters, middleware, and interceptors do real work and are invisible in the handler.
-
-**Only tracing the success path.** The error paths are where the surprises and the findings are.
-
-**Not marking the transaction boundary.** Work outside the transaction doesn't roll back, and that asymmetry causes a large share of data inconsistencies.
-
-**Ignoring timeouts and idempotency.** An unset timeout and a non-idempotent retry are both common and both serious.
-
-**Tracing "order placement" instead of a concrete scenario.** The general case branches; the document becomes unreadable.
-
-**Following every downstream.** Each is its own trace. Record it as an endpoint and stop.
-
-**Naming the trace after a class.** `traces/OrderController.md` is unfindable by the person who needs it. Name the business operation.
+- **Bridging an indirection gap with a plausible guess** instead of consulting `references/following-indirection.md` or tagging `[unverified]`.
+- **Tracing only the happy path**, missing transaction boundaries, or ignoring auth/tenant/correlation-ID loss across async threads.
+- **Leaving temporary debug instrumentation in the working tree** or naming the file after a class instead of the business operation.

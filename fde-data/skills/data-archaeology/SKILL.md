@@ -1,166 +1,159 @@
 ---
 name: data-archaeology
-description: Reconstruct an undocumented data model from whatever exists - migrations, DDL, ORM definitions, and most reliably the queries actually issued - then surface the gap between the schema's stated intent and its real use. Use when a schema is undocumented, when the domain model is unclear, before a migration or reporting change, when column names do not match their contents, or when you need to know what the data actually looks like rather than what the schema claims. The schema tells you what is allowed; the data tells you what happens.
+description: "Reconstruct an undocumented physical data model from migrations, DDL, ORM code, active queries, and aggregate profiling, surfacing schema-vs-reality gaps, eras, triggers, semi-structured drift, and readers. Use when schemas are undocumented, columns disagree with contents, or before migrations or pipelines. Not for control flow (trace-the-flow), shared KPIs (semantic-modeling), ML fitness (data-readiness), or test fixtures (test-data-strategy)."
 ---
 
 # Data archaeology
 
-Working out what the data actually means.
+Working out what the data actually means rather than what the schema claims.
 
 ## Why this exists
 
-In a system of any age the schema is an unreliable narrator. Columns are nullable that are never null, and non-nullable columns hold empty strings meaning "unknown." Enums contain values the code stopped writing four years ago. A column named `status` holds three different vocabularies depending on when the row was created. Foreign keys are declared in some places and merely implied in others.
+In any mature system, the declared schema is an unreliable narrator. Nullable columns are never null; `NOT NULL` columns store empty strings or `1970-01-01` sentinels; enums contain values the code stopped writing years ago; foreign keys are omitted for performance and violated in production; JSONB or Parquet blobs silently change shape across releases; triggers, views, RLS policies, and CDC publications enforce hidden behavior invisible to application grep.
 
-None of this is in the documentation, because there isn't any. It is discoverable from two sources: the **queries the code actually issues**, which reveal intended meaning, and the **data itself**, which reveals what happened.
+The gap between **what the schema permits**, **what the code queries**, and **what the data contains** is where migrations corrupt records and reports silently drift.
 
-The gap between them is where migrations fail and reports go quietly wrong.
+## When this applies / when it doesn't
 
-## When this applies
-
-- Undocumented schema or unclear domain model
-- Before a migration, a reporting change, or a schema change
-- Column names that don't match their contents
-- You need to know what the data looks like, not what the schema permits
-- Before `data-pipeline-work` or `db-change-management`
-
-## When it doesn't
-
-- Well-documented schema with a maintained model
-- You need control flow rather than data — that's `trace-the-flow`
-- You need current row-level values for testing — that's `test-data-strategy`
+- **Applies:** Undocumented schema or domain model; before `data-pipeline-work`, `db-change-management`, `historical-data-migration`, `semantic-modeling`, or `data-readiness`; columns whose names disagree with live values; hidden triggers/views/readers.
+- **Doesn't apply:** Well-documented, actively governed schema; control-flow tracing (`trace-the-flow` if `fde-core` is installed); defining shared business metrics (`semantic-modeling`); evaluating ML/analytics fitness (`data-readiness`); generating test fixtures (`test-data-strategy` if `fde-core` is installed).
 
 ## Prerequisites
 
-Use `FDE_WORKSPACE` if set. Stop if unavailable. Otherwise check only the repository root's `.fde/` and exact `../<repo-name>-fde/`. If both exist, ask before reading. Verify charter Repository and Location before use and confirm any mismatch. If neither exists, use core `fde-orient` or request an agreed workspace if core is absent; do not create a second workspace. All artifact paths below use that location. Follow core workspace conventions for headers; preserve existing sections when appending.
-
-- `<workspace>/02-system-map.md` — where data lives
-- Read access to a database, ideally. Where you have none, this skill still works from migrations and code, at reduced confidence — say so.
-- Understand the organization's data policy before running aggregates. Read `../_shared/data-shape.md` from the local installer. With separate plugins, use `fde-core/skills/_shared/data-shape.md` from the core plugin or checkout. If unavailable, request that reference and mark the shape analysis blocked.
+- **Workspace & OKF v0.3 conventions:** Use `FDE_WORKSPACE` if set (stop if unavailable). Otherwise check only `.fde/` at the repo root and exact sibling `../<repo-name>-fde/`; ask if both exist, verify charter Repository/Location, or agree a workspace (via `fde-orient` if `fde-core` is installed). Write valid OKF v0.3 YAML frontmatter (`type: Data Model`, `title`, `description`, `tags`, `status` including `deprecated` + `superseded_by` when replacing, `generated`, `sources`, `x-fde-engagement`, `x-fde-source-revision`, `x-fde-confidence`, `x-fde-owner`, `x-fde-skill`), preserving unknown `x-*` keys and other skills' sections. Tag claims inline with `[confirmed]`/`[inferred]`/`[unverified]` and `[^src]` footnotes. Keep personal emails, secrets, and raw customer rows out of artifacts (use `team:<role>` and synthetic examples). Prepare drafts by default; obtain explicit owner approval and query budgets before running aggregate SQL on production or replicas.
+- **Inputs:** `<workspace>/02-system-map.md` *(if available)*; repository access; optional read-only aggregate access on an approved replica. Without DB access, work from migrations and code and mark runtime shape claims `[unverified]`.
+- **Shape queries:** Read `references/data-shape.md` beside this skill before running any database aggregates.
 
 ## Procedure
 
-### 1. Reconstruct the declared schema
+### 1. Reconstruct declared schema and database-side objects
+
+Read migrations **in chronological order** (not just the final schema dump) — a column added and later relaxed marks a failed domain assumption.
 
 ```bash
-# Migrations, in order, are the schema's history
-find . \( -path "*migration*" -o -path "*/db/*" \) -name "*.sql" | sort | tail -40
-# ORM / schema declarations — bind EXT from the language mix, do not assume one framework
-grep -rn "CREATE TABLE\|Schema(\|DbSet\|entity-name" --include="*.$EXT" --include="*.sql" --include="*.xml" . | head -30
+# 1) Enumerate migration history and SQL/DDL files (tracked files only)
+git ls-files '*migration*' '*db/*' '*.sql' '*.ddl' | sort | tail -40
+
+# 2) Detect top source extensions (case-folded) and bind EXT before searching
+git ls-files | awk -F/ '{f=$NF; if (index(f,".")>1) {sub(/.*\./,"",f); print tolower(f)}}' | sort | uniq -c | sort -rn | head -15
+# Example EXT=java, py, ts, cs, go — match both lower and upper case
+git grep -inE "CREATE TABLE|CREATE VIEW|CREATE TRIGGER|Schema\(|DbSet|@Entity|BaseModel" -- "*.$EXT" "*.sql" "*.ddl" | head -40
 ```
 
-Read migrations **in order**, not just the current state. The sequence tells you what changed and roughly when, which is the closest thing to a changelog the data model has. A column added and then made nullable three migrations later usually marks a failed assumption worth knowing about.
+Also inspect **database-side logic and governance** via catalog queries or DDL: triggers, views/materialized views, stored procedures/functions, row-level security (RLS) policies, and logical replication/CDC publications (`pg_trigger`, `pg_views`, `pg_proc`, `pg_policies`, `pg_publication` in PostgreSQL, or engine equivalents). Record any object that mutates rows or filters visibility outside application code.
 
-### 2. Find what the code actually queries
+### 2. Inspect active queries, soft-delete, and timezone conventions
 
-More informative than the schema, because it reveals intended meaning.
+Search the bound source extensions — never an unpruned `grep --include="*.*"` across vendored trees:
 
 ```bash
-grep -rn "SELECT\|INSERT INTO\|UPDATE .* SET" --include="*.*" . | head -40
-grep -rn "findBy\|where(\|filter(\|\.query(" --include="*.*" . | head -40
+git grep -inE "SELECT |INSERT INTO|UPDATE .* SET|DELETE FROM" -- "*.$EXT" "*.sql" | head -40
+git grep -inE "findBy|where\(|filter\(|\.query\(|deleted_at|is_deleted" -- "*.$EXT" | head -40
 ```
 
-You're looking for: which columns are actually used (many won't be), which combinations are filtered together (that's a real relationship, declared or not), and which values are compared against literals — those literals are the live enum, whatever the schema says.
+Look for:
+- **Live literals:** enum values compared in code (often narrower than DB constraints).
+- **Soft-delete conventions:** `deleted_at IS NULL`, `is_active`, or archive tables — and whether unique indexes or reporting queries forget the predicate.
+- **Timezone and temporal semantics:** `TIMESTAMP` (naive) vs `TIMESTAMPTZ`, mixed UTC/local columns, date-only columns stored as midnight timestamps.
 
-### 3. Ask the data what's true
+### 3. Profile live shape, semi-structured drift, and eras
 
-Run only approved examples from the shared shape reference. Add only what that set does not cover:
+Using approved aggregate queries from `references/data-shape.md` (with agreed `statement_timeout` and disclosure floor `HAVING COUNT(*) >= k`):
+- Check row counts, distinct keys, null/empty/sentinel rates, and `MIN`/`MAX` `created_at` per enum value to uncover **historical eras**.
+- For **JSONB, NoSQL documents, or lakehouse tables (Parquet/Delta/Iceberg)**, profile key presence and type drift by creation year/partition (see `references/data-shape.md` §5) and check schema-evolution logs (`DESCRIBE HISTORY` / catalog versions). Never dump raw document payloads.
 
-```sql
--- Implied foreign keys: does every child actually have a parent?
-SELECT COUNT(*) FROM orders o
-LEFT JOIN customers c ON o.customer_id = c.id WHERE c.id IS NULL;
+### 4. Verify declared vs implied relationships and orphans
 
--- When each enum value was live — maps onto undocumented eras
-SELECT status, COUNT(*), MIN(created_at), MAX(created_at)
-FROM orders GROUP BY status ORDER BY 2 DESC;
-```
+Foreign keys omitted for write throughput are frequently violated. Run aggregate orphan checks (`LEFT JOIN ... WHERE parent.id IS NULL`) for every implied relationship. Do **not** recommend deleting orphans on sight — they often encode purged accounts, pre-migration eras, or async out-of-order writes; investigate via `git-archaeology` *(if `fde-core` is installed)*.
 
-`MIN`/`MAX` of `created_at` per enum value is the single most informative query here. It tells you *when* each value was in use, which usually maps directly onto a system era nobody documented.
+### 5. Inventory downstream readers and hidden contracts
 
-### 4. Find the eras
+A schema is an interface. Identify BI dashboards, warehouse/CDC syncs, partner extracts, ML feature pipelines, and ad-hoc ops scripts (via DB roles/sessions, replication slots, and `02b-ownership.md` if available). Feed confirmed and `[unverified]` readers into `blast-radius` *(if `fde-core` is installed)*, `data-readiness`, and `semantic-modeling`.
 
-Mature tables have generations. Rows written before a migration, before a vendor change, before the current code. They differ in shape, and the differences are invisible until something processes all of them.
-
-Look for: date ranges where a column is always null and then never is; format changes in text columns; ID schemes that change partway; enum values that stop or start.
-
-Every era is a case your change must handle, and the reason `test-data-strategy` insists on legacy-shaped fixtures.
-
-### 5. Distinguish declared from actual relationships
-
-Foreign keys are frequently absent in enterprise schemas — dropped for performance, or never added. The relationship still exists; it's just unenforced, which means it's also **sometimes violated**.
-
-For each implied relationship, check for orphans (query above). Orphaned rows are not an anomaly to be cleaned up on sight — they usually mean something, and `git-archaeology` on the code that created them is the way to find out what.
-
-### 6. Note who else reads this
-
-A schema is an interface. Reporting tools, ETL jobs, warehouse syncs, partner extracts, and ops queries read production tables directly, and their owners are usually a different team who will find out about your change a day later, in a dashboard.
-
-This flows straight into `blast-radius` ring 5. Where you can't establish the consumers, say so — it's the most common source of a silent break.
-
-**Stop** when you can name grain, live vocabulary, eras, undeclared relationships, and other readers for the tables in scope — or each of those is `[unverified]`. Do not model the warehouse.
+**Stop** when grain, column reality, live vocabulary, historical eras, semi-structured drift, DB-side objects, implied relationships, and downstream readers are each `[confirmed]` or explicitly logged as `[unverified]` with an owner. Do not model tables outside the engagement scope.
 
 ## Output
 
-Write to `<workspace>/traces/data-model.md`:
+Write to `<workspace>/traces/data-model-<area>.md`:
 
 ```markdown
-# Data model — <area>
+---
+type: Data Model
+title: "Data Model — Orders & Billing (Synthetic Example)"
+description: "Physical schema-vs-reality profile, historical eras, DB-side objects, and readers for the orders area."
+tags: [data-archaeology, orders, schema]
+status: draft
+generated:
+  by: fde-skills/data-archaeology
+  at: "2026-04-10T09:00:00Z"
+sources:
+  - id: migrations
+    resource: "repo:db/migrations/"
+    title: "SQL migration sequence (001–048)"
+  - id: replica-profile
+    resource: "db:orders-replica-ro (2026-04-09, timeout=10s, k>=20)"
+    title: "Approved aggregate shape queries"
+x-fde-engagement: acme-billing-modernization
+x-fde-source-revision: acme/orders-svc@a1b2c3d
+x-fde-confidence: "Schema/queries [confirmed]; replica aggregates [confirmed] on 2026-04-09; warehouse readers [unverified]."
+x-fde-owner: "team:orders-platform"
+x-fde-skill: data-archaeology
+---
 
-**Engagement:** <name> · **Author:** FDE · **Date:** <YYYY-MM-DD>
-**Status:** draft
-**Source revision:** <repo>@<SHA> · **Data observed:** <environment>, <date>
-**Confidence:** <schema read vs. data queried vs. inferred>
+# Data model — Orders & Billing
 
-## Entities
-| Table | Rows | Grain | Purpose | Confidence |
-|---|---|---|---|---|
-| `orders` | 40M | one per customer order | | confirmed |
+## Executive verdict
+`orders` (40.2M rows) carries two undocumented eras, an unenforced `customer_id` link with 1,412 orphans, a JSONB `metadata` schema break in 2023, and an active CDC publication feeding an unmapped warehouse role `[confirmed]`[^replica-profile]. Any migration or metric build must handle pre-2021 `PENDING_V1` rows, naive-timestamp `billed_at`, and soft-delete filtering (`deleted_at IS NULL`) before altering columns.
 
-## Column reality
-| Column | Declared | Actually | Note |
+```mermaid
+erDiagram
+  CUSTOMERS ||--o{ ORDERS : "implied FK (1,412 orphans)"
+  ORDERS ||--|{ ORDER_LINES : "declared FK"
+  ORDERS ||--o{ PAYMENTS : "via order_id + trigger sync"
+```
+
+## Entities, DB-side objects & conventions
+| Object | Kind | Rows / Scope | Grain / Behavior | Soft-delete & TZ | Confidence |
+|---|---|---|---|---|---|
+| `orders` | Table | 40.2M | 1 row per customer order | `deleted_at` (TIMESTAMPTZ); `billed_at` is **naive TIMESTAMP (local)** | `[confirmed]`[^replica-profile] |
+| `trg_orders_audit` | Trigger | `AFTER UPDATE` | Writes `order_audit_log` outside app code | UTC trigger timestamp | `[confirmed]`[^migrations] |
+| `pub_orders_cdc` | CDC Pub | `orders`, `order_lines` | Logical replication slot `wh_sync_01` | Streams hard deletes as tombstones | `[confirmed]`[^replica-profile] |
+
+## Column reality & semi-structured drift
+| Column / Path | Declared | Observed reality (`k >= 20`) | Note |
 |---|---|---|---|
-| `postcode` | NOT NULL | 3.2% empty string used as "unknown" | Not null-checked in code |
-| `status` | varchar(20) | 7 live values, 2 legacy | See eras |
+| `orders.postcode` | `VARCHAR(16) NOT NULL` | 3.2% `''` (empty string) | Used as "unknown" in pre-2021 rows `[confirmed]`[^replica-profile] |
+| `orders.metadata` | `JSONB` | Keys `tax_code` (2019–2022) → `tax_lines[]` (2023+) | Nested array shape changed without version key `[confirmed]`[^replica-profile] |
 
-## Live vocabulary
-| Value | Count | First seen | Last seen | Still written? |
+## Live vocabulary & eras
+| Era / Value | Count | First seen | Last seen | Still written? | Must handle |
+|---|---|---|---|---|---|
+| `PENDING_V1` (Era 1) | 240k | 2019-01 | 2021-03 | No — legacy | Yes — no `currency` column populated `[confirmed]`[^migrations] |
+| `SETTLED` (Era 2) | 31.4M | 2021-04 | 2026-04 | Yes | Current live state `[confirmed]`[^replica-profile] |
+
+## Implied relationships & downstream readers
+| Source / Consumer | Target | Enforced / Access | Findings / Owner | Confidence |
 |---|---|---|---|---|
-| `SETTLED` | 31M | 2019-04 | today | yes |
-| `PENDING_V1` | 240k | 2017-01 | 2019-03 | **no — legacy** |
+| `orders.customer_id` | `customers.id` | No FK | 1,412 orphans (pre-2021 purge) | `[confirmed]`[^replica-profile] |
+| Role `bi_readonly` | `orders`, `v_daily_sales` | Direct replica read | Owner `team:data-analytics` | `[unverified]` |
 
-## Eras
-| Era | Dates | What differs | Must handle |
-|---|---|---|---|
-| Pre-migration | < 2019-04 | No `currency`; status vocabulary v1 | Yes — 240k rows |
+## Gaps and unknowns
+- Exact downstream dashboards reading `pub_orders_cdc` (`wh_sync_01`) are `[unverified]` — owner: `team:data-platform`.
+- Whether `billed_at` naive timestamps changed from `Europe/London` to `UTC` in 2022 is `[unverified]` — owner: `team:orders-platform`.
 
-## Relationships
-| From | To | Declared FK | Orphans | Note |
-|---|---|---|---|---|
-| `orders.customer_id` | `customers.id` | **no** | 1,412 | Pre-2019, customer purge |
+## Related concepts
+- System topology: [/02-system-map.md](/02-system-map.md)
+- Next: [/data/readiness-orders.md](/data/readiness-orders.md) (`data-readiness`) · [/data/semantics-orders.md](/data/semantics-orders.md) (`semantic-modeling`)
 
-## Other readers
-| Consumer | Reads | Owner | Confirmed |
-|---|---|---|---|
-| Warehouse sync | `orders`, `refunds` | Data team | `[unverified]` |
-
-## Gaps
-<What you couldn't establish and what would resolve it.>
+[^migrations]: `repo:db/migrations/`
+[^replica-profile]: `db:orders-replica-ro (2026-04-09, timeout=10s, k>=20)`
 ```
 
 ## Common traps
 
-**Trusting the schema.** It says what's allowed, not what's there.
-
-**Reading only the current schema, not the migration sequence.** The sequence is the closest thing to a changelog.
-
-**Not querying the data.** Aggregates are usually permitted and are the highest-value step by a distance.
-
-**Missing the eras.** Every generation of rows is a case your change must handle, and they're invisible until something processes all of them.
-
-**Assuming no foreign key means no relationship.** It means an unenforced one, which is sometimes violated.
-
-**Cleaning up orphans on sight.** They usually mean something. Find out what first.
-
-**Forgetting the schema is an interface.** Reporting and ETL consumers read it directly and break silently.
-
-**Treating a null and an empty string as the same thing.** In old schemas they frequently carry different meanings, assigned by different eras of code.
+- **Trusting the DDL over the data.** DDL states what is allowed today, not what older code wrote five years ago.
+- **Unpruned `grep` across vendored files or wrong extensions.** Always use `git ls-files` + `git grep` bound to the detected `$EXT`.
+- **Missing database-side logic.** Triggers, views, RLS policies, and CDC publications execute outside the application codebase and break silently on refactors.
+- **Ignoring semi-structured drift and timezone/soft-delete conventions.** JSONB keys mutate across eras, naive timestamps mix timezones, and missing `deleted_at IS NULL` predicates double-count rows.
+- **Dumping raw rows or omitting a disclosure floor.** Always aggregate with `HAVING COUNT(*) >= k` and a strict `statement_timeout`.
+- **Cleaning up orphans on sight.** Orphans usually record a historical rule or purge; investigate before deleting.

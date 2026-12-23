@@ -1,185 +1,117 @@
 ---
 name: stakeholder-brief
-description: Translate the current technical position into something a busy non-engineer reads in ninety seconds - what changed, what it means, what decision is needed, what the risk is - pitched at the right register for the reader. Use at every phase boundary rather than only at the end, when a sponsor or delivery lead needs an update, when presenting findings from an assessment, or when technical facts need to reach people who will not read the artifacts. Recommendation first, detail second. If the content is "the plan is no longer achievable," run escalation-and-renegotiation and use this format as the vehicle.
+description: "Draft a concise, one-screen (~90-second) executive or delivery-lead brief translating technical artifacts into what changed, business impact, residual risk, one clear ask, and a default action if undecided. Use at phase boundaries, for sponsor updates, or to deliver bad news early. Not for peer engineering specs, formal CAB submissions (release-readiness), or full plan resets (escalation-and-renegotiation)."
 ---
 
 # Stakeholder brief
 
-Making technical facts usable by people who won't read the artifacts.
+Making technical facts actionable in ninety seconds for readers who will not open the underlying artifacts.
 
 ## Why this exists
 
-The FDE artifacts are written for engineers: cited, precise, and long. A sponsor will not read them, and shouldn't have to. But sponsors make the decisions that determine whether the work matters — funding it, prioritizing it, accepting the residual risk, approving the release.
+Workspace artifacts are long and cited for engineers; sponsors and delivery leads need to know *what changed* and *what decision they need to make*. Because an FDE arrives with no prior track record, stakeholders calibrate trust on how cleanly and honestly you communicate long before they inspect your code.
 
-So the facts have to travel, and travelling means changing form. Not simplifying to the point of uselessness, and not dumping the technical document with an apologetic summary on top, but genuinely re-writing for a reader whose question is *"what do I need to do about this?"*
+## When this applies / when it doesn't
 
-There's a second function. An FDE has no track record here, and people calibrate on how you communicate long before they can judge your code. A brief that respects a busy reader's time and states its uncertainty honestly does more for your standing than the work it describes.
+Use at phase boundaries (after recon, feasibility, verification, or rollout readouts), when a sponsor or delivery lead needs an update or decision, during incident comms cadence, or when delivering bad news early.
 
-## When this applies
-
-- Phase boundaries — after recon, after feasibility, before a release
-- A sponsor or delivery lead needs an update
-- A decision is needed from outside the team
-- Presenting assessment findings
-- Bad news. Especially bad news.
-
-## When it doesn't
-
-- Communicating with engineers — give them the artifact, they'd rather have the detail
-- Nothing has changed and no decision is needed. A brief with no content trains people to skim the next one.
-- A formal change submission — that's `release-readiness`
+Skip for engineering peers (send the artifact directly), when nothing changed and no decision is needed, or for formal CAB submissions (`release-readiness`). If the plan is no longer achievable, run `escalation-and-renegotiation` first and use this skill as the communication vehicle.
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
-
-Whichever artifacts hold the current position. Read `../_shared/comms-register.md` before writing — the register for each reader type is the substance of this skill.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md`, and read `../_shared/okf-conventions.md` (minimal frontmatter + one-screen body rule for `Stakeholder Brief`) and `../_shared/comms-register.md` (the four reader profiles, inverted pyramid, quantify-or-label discipline, and bad-news structure — follow them directly rather than duplicating their rules here).
 
 ## Procedure
 
-### 1. Identify the reader and what they can act on
+### 1. Pick one target reader and what they can actually act on
 
-Different readers need different documents from the same facts. From `../_shared/comms-register.md`:
+Match the framing to the specific reader profile in `../_shared/comms-register.md` (Tech Lead, Delivery Lead/EM, or Executive Sponsor). Write toward the exact decision or blocker this person controls. If two audiences need different actions from the same facts, write two separate one-screen briefs rather than one merged wall of text.
 
-- **Tech lead / architect** — the options and the trade-off
-- **Delivery lead / EM** — impact on plan, people, and date
-- **Sponsor / executive** — the decision, the risk, the cost of being wrong
+### 2. Apply the inverted pyramid and lead with the delta
 
-Then ask the sharper question: **what can this person actually do?** A brief that describes a problem the reader has no power over wastes their time and yours. Write toward the decision they can make or the help they can give.
+Follow `../_shared/comms-register.md`: put the **Recommendation first** (assuming the reader stops after paragraph one), then open `## What changed` with what moved since the last update. If a date slipped, state it in the very first sentence.
 
-Where several readers need the same facts, write separate short briefs rather than one long one. A merged brief serves nobody.
+### 3. Quantify or label uncertainty in plain language
 
-### 2. Invert the engineering order
+Translate artifact confidence tags into plain speech (*"confirmed in code"*, *"estimated — not yet load-tested"*, *"unknown until Team D replies"*) and state what closes each uncertainty (`../_shared/comms-register.md`). Never hide residual risk — experienced sponsors trust briefs that name it plainly.
 
-Engineers build to a conclusion: context, investigation, finding, therefore recommendation. That's right for a peer and wrong for everyone above them.
+### 4. Deliver bad news early using the four-part frame
 
-**Invert it.** Recommendation first, then the two or three facts supporting it, then detail. Assume the reader stops after the first paragraph — because they will — and make sure that paragraph is enough to act on.
+Never wait for a perfect fix while burning someone else's calendar options. Use the structure in `../_shared/comms-register.md`: **what changed → what it means → what I recommend → what I need from you**.
 
-If the first sentence isn't the most important thing you have to say, it's the wrong first sentence.
+### 5. Ask for exactly one thing — with a default if undecided
 
-### 3. Lead with what changed
+Name **one** blocking ask (who, what, by when) and include **`Default if undecided by <date>`** so silence does not stall delivery (e.g., *"If undecided by Friday 17:00 UTC, we will proceed with scoping reporting out of v1 so engineering can lock the Q2 build."*). Multiple unranked asks typically yield zero replies.
 
-Busy readers are tracking many things and don't hold your engagement in their head. Open with the delta since they last heard from you, not with a re-statement of context they already have.
+### 6. Keep the body to one screen (~250–350 words) and run the 5-point Stop check
 
-Where the date moved, that's the first sentence. Burying schedule impact under technical explanation is read as evasion, whether or not it was.
+Link underlying workspace artifacts for depth instead of pasting tables. Prepare as a **draft**; send only with explicit user authorization for the action and recipients.
 
-### 4. Quantify, or label the uncertainty
+**Stop** only when all 5 self-check criteria pass:
+1. Recommendation is complete in the first two sentences.
+2. What changed (and any schedule impact) appears immediately after, with no preamble.
+3. Every risk or metric is quantified or explicitly labeled as uncertain.
+4. Exactly one ask is named with owner, deadline, and **`Default if undecided by <date>`**.
+5. The body fits one screen (~250–350 words) and links source artifacts.
 
-"There could be some performance impact" is not information. It can't be acted on and it can't be checked.
+## Output template & worked example
 
-> Weak: *There may be a performance impact on reporting.*
->
-> Better: *Reporting will query a table roughly 4× larger. Current p95 is 1.2s; we haven't measured the post-change figure and can't until we have a load environment.*
-
-The second is longer and far more useful, and it does something the first doesn't: it tells the reader exactly what would resolve the uncertainty. That converts a vague worry into a request they can grant.
-
-Carry the confidence discipline across from the artifacts, but in plain words. "We've confirmed" / "we believe but haven't checked" / "we don't know" reads naturally and preserves the distinction.
-
-### 5. Ask for exactly one thing
-
-Most briefs need a decision, an approval, or help removing a blocker. Name it, name who you need it from, and name when.
-
-Multiple asks dilute each other; a brief with four requests typically gets none of them actioned. If there are genuinely several, rank them and mark which is blocking.
-
-### 6. Deliver bad news early, with a recommendation
-
-The instinct is to wait until you have a solution. Resist it.
-
-A delivery lead who learns about a two-week slip four weeks late has lost every option they had at week one — re-scoping, adding help, resetting expectations upward. They will remember losing those options far longer than they'd have remembered the slip.
-
-Structure: **what changed → what it means → what I recommend → what I need.** No preamble, no apology paragraph. State it and move to the fix.
-
-### 7. Keep it to one screen
-
-A brief that runs to three pages is a report, and it will be skimmed or deferred. If the detail matters, link the artifact — that's what the artifacts are for.
-
-The discipline of fitting one screen also forces you to decide what actually matters, which is most of the value.
-
-## Output template
-
-Write a draft to `<workspace>/briefs/<date>-<topic>.md`. Send only with explicit authorization for the action and recipients.
+Write a draft to `<workspace>/briefs/<date>-<topic>.md` with minimal OKF v0.3 frontmatter and a concise one-screen body:
 
 ```markdown
-# <Topic> — <date>
+---
+type: Stakeholder Brief
+title: Multi-Currency Refunds — Feasibility Brief (2026-03-26)
+description: One-screen feasibility brief recommending scoping daily finance reporting out of Release 1.
+tags: [brief, feasibility, scope-decision, payments]
+status: draft
+generated:
+  by: fde-skills/stakeholder-brief
+  at: "2026-03-26T09:00:00Z"
+sources:
+  - id: feas
+    resource: /04-feasibility.md
+    title: Feasibility Assessment
+  - id: blast
+    resource: /06-blast-radius-refund-currency.md
+    title: Blast Radius Analysis
+x-fde-engagement: payments-modernization
+x-fde-source-revision: payments-api@a3f9c1
+x-fde-confidence: "Code feasibility and missing historical currency [confirmed]; Team D consumer compatibility [unverified]."
+x-fde-owner: "team:delivery"
+x-fde-skill: stakeholder-brief
+---
 
-**For:** <name, role> · **From:** FDE · **Read time:** ~90 seconds
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** draft
-**Source revision:** <repo>@<short SHA>, or "no repository yet"
-**Confidence:** <what is confirmed, inferred, or unverified>
+# Multi-Currency Refunds — Feasibility Update (2026-03-26)
+
+**For:** Delivery Lead (`team:delivery`) · **From:** FDE · **Read time:** ~90 seconds
 
 ## Recommendation
-<One or two sentences. The decision you're asking for, or the position you're taking. If the reader stops here, this must be enough.>
+Proceed with three of the four requirements in Release 1, and move the fourth (daily finance report history) to Phase 2. The reporting gap is missing historical data, not an engineering delay, and keeping it in scope puts the Q2 date at risk.
 
 ## What changed
-<Since they last heard. Lead with schedule impact if there is any.>
+We grounded the spec in `payments-api@a3f9c1` `[confirmed]`[^feas]. Three requirements land cleanly in 5 well-tested files; the reporting requirement cannot be fulfilled as assumed.
 
 ## Why it matters
-<Two or three facts. Business terms. Numbers where you have them, honest uncertainty where you don't.>
+- **No historical data:** Currency was never stored on prior refunds and cannot be backfilled from existing records `[confirmed]`[^feas].
+- **Clean core path:** The remaining three requirements have strong unit coverage and stay inside `team:payments-eng` `[confirmed]`[^feas].
 
 ## What I need from you
-<One thing. Who, what, by when.>
+- **Decision:** Confirm moving daily finance report history to Phase 2 (`team:delivery` + `team:finance-ops`) by **Friday 2026-03-27 17:00 UTC**.
+- **Default if undecided by 2026-03-27:** We will freeze Release 1 scope on R1–R3 to hold the Q2 DBA review slot; keeping reporting in scope shifts delivery by >= 3 weeks.
 
-## Risk
-<The residual risk in plain language, and what would reduce it. Naming it yourself builds more confidence than claiming there is none.>
+## Residual Risk
+One downstream consumer (`team:consumer-d`) has not replied since 2026-03-12 `[unverified]`[^blast]. The event field is optional and backward-compatible `[inferred]`, but a strict parser would need a coordinated deploy. Escalating this week.
 
----
-*Detail: `04-feasibility.md`, `06-blast-radius-refund-currency.md`*
-```
+## Related concepts
+- Feasibility: [04-feasibility.md](/04-feasibility.md) · Blast radius: [06-blast-radius-refund-currency.md](/06-blast-radius-refund-currency.md)
 
-### Worked example
-
-```markdown
-# Multi-currency refunds — feasibility — 26 Mar
-
-**For:** A. Reyes, Delivery Lead · **From:** FDE · **Read time:** ~90 seconds
-
-## Recommendation
-Proceed with three of the four requirements now. The fourth — refunds in the daily
-finance report — needs data we've never collected, and isn't an engineering problem.
-I'd suggest scoping it out of this release and treating it separately.
-
-## What changed
-I've now grounded the requirements in the actual code. Three are straightforward
-and land where expected. The reporting requirement is a different shape than assumed.
-
-## Why it matters
-- Currency data has never been stored on refunds, so there's no history to report on.
-  Even after the change, the report would show nothing for past refunds.
-- Backfilling isn't possible — the original currency isn't recoverable from what we hold.
-- The other three requirements touch 14 files across a path with good test coverage.
-
-## What I need from you
-A decision by Friday on whether the reporting requirement moves to a later phase.
-It's the only thing blocking a firm plan for the rest.
-
-## Risk
-One team (D) consumes the refund API and hasn't responded since 12 Mar. The change is
-backward compatible as far as we can tell, but we haven't confirmed with them. If they
-have a strict parser, they'd need a coordinated release. Chasing this week.
-
----
-*Detail: `04-feasibility.md`*
+[^feas]: Feasibility Assessment (`/04-feasibility.md`, `payments-api@a3f9c1`).
+[^blast]: Blast Radius Analysis (`/06-blast-radius-refund-currency.md`).
 ```
 
 ## Common traps
 
-**Building to the conclusion.** Right for peers, wrong for everyone above them. Invert it.
-
-**Burying schedule impact.** If the date moved, it's the first sentence. Anything else reads as evasion.
-
-**Unquantified risk.** "Some risk around performance" can't be acted on or checked.
-
-**More than one ask.** Four requests typically produce zero actions.
-
-**Waiting for a solution before reporting bad news.** You're spending options that belong to someone else.
-
-**Sending the artifact with a summary on top.** Different document, different reader. Rewrite it.
-
-**Three pages.** It's a report, and it'll be deferred.
-
-**Claiming no risk.** Naming residual risk yourself builds more confidence than claiming there is none — and it's the thing experienced sponsors specifically look for.
-
-**Briefing when nothing changed.** Trains people to skim the one that matters.
+- **Exceeding one screen**, pasting raw artifacts with a summary bolted on top, or repeating `../_shared/comms-register.md` rules as prose inside the brief.
+- **Omitting `Default if undecided by <date>`** or bundling four competing requests.
+- **Sending without explicit authorization** or briefing when nothing changed.

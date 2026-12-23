@@ -1,6 +1,6 @@
 ---
 name: access-and-onboarding
-description: Turn getting access into a tracked critical path instead of a passive wait. Enumerate every credential, permission, environment, and account the engagement needs, identify who approves each and its lead time, request long-lead items first, find workarounds for what is blocked, and keep a queue of useful work that does not depend on the blocker. Use in the first days at a new organization, whenever you are blocked on permissions, VPN, repository access, database grants, pipeline rights, or environment credentials, or when someone says "I'm still waiting for access". Use for access and permissions, not a failing login in application code and not a CAB that will not approve a deploy.
+description: "Produce a tracked access register and critical-path onboarding plan covering credentials, PAM/JIT elevation, AI-agent egress allowlists, smoke-tests, workarounds, and revocation impact. Use on day one at a new client, when blocked on VPN/repos/DB/CI grants, or when someone says 'I am still waiting for access'. Not for app login bugs (incident-triage), CAB approvals (change-control-navigation), or stakeholder time blockers (escalation-and-renegotiation)."
 ---
 
 # Access and onboarding
@@ -9,172 +9,149 @@ The most reliably underestimated part of an enterprise engagement.
 
 ## Why this exists
 
-FDEs routinely lose one to two weeks to access. Not because approvals are slow in aggregate, but because they're discovered **serially**: you request repository access, wait three days, get it, discover you also need the artifact registry, wait four more days, get it, then find the database grant needs a manager's signature and a ticket in a system you don't have an account for.
+FDEs routinely lose one to two weeks to access — not because approvals are slow in aggregate, but because they are discovered **serially**: request repo access, wait three days, discover you also need the artifact registry, wait four more days, then find the database grant requires a training module and a ticket in a system you lack an account for. Requested in parallel on day one, the same set often lands in under a week. This skill front-loads discovery, verifies grants actually work, and keeps unblocked work moving while approvals clear.
 
-The lead times aren't the problem. Discovering them one at a time is. Requested in parallel on day one, the same set often lands in under a week.
+## When this applies / when it doesn't
 
-This skill front-loads the discovery, so the waiting overlaps instead of stacking.
-
-## When this applies
-
-- First days at a new organization or on a new system
-- Blocked on any permission, credential, or environment
-- An engagement is about to widen into systems you don't yet have access to
-- You notice you're waiting on something and don't know who to chase
-
-## When it doesn't
-
-- You already have everything you need — don't manufacture a register for a one-day task
-- The blocker is a person's time rather than a permission. That's `escalation-and-renegotiation`.
+**Applies:** First days at a new organization or system; blocked on any permission, credential, network/egress allowlist, or environment; widening scope into new systems; waiting on an item without a named approver or expected date.
+**Does not apply:** You already have every verified grant for a short task; the blocker is a person's time or priority rather than a permission (`escalation-and-renegotiation`); a deploy is held by a change board (`change-control-navigation`); application login code is broken (`incident-triage`).
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and `../_shared/okf-conventions.md`. Preserve existing sections when appending.
 
-`<workspace>/00-engagement.md` — the archetype determines what access is actually needed. Without it, you'll request either too much (which slows every approval and makes you look careless with privilege) or too little.
+- `<workspace>/00-engagement.md` — the archetype filters what access is needed. If missing, offer `fde-orient` first; without the archetype you request either too much (slowing security review) or too little.
+- `<workspace>/02b-ownership.md` — if present, names system owners and approvers.
 
 ## Procedure
 
-### 1. Enumerate what this engagement needs
+### 1. Enumerate what this engagement needs (least privilege first)
 
-Work from the candidate list below. It's deliberately over-inclusive — go through it and mark each **needed / not needed / unsure**, using the archetype as the filter.
+Work from the candidate list and mark each **needed / not needed / unsure**, filtered by the charter archetype. Request read-only before write; requesting unjustified prod-write on day one slows every approval.
 
-Ask for the least privilege that does the job. Requesting production write access on day one, when read-only would do, slows the approval and tells a security team something about your judgment that you'd rather not tell them.
+- **Foundation & egress:** VPN / VDI / jump host; SSO + MFA; chat channels; **AI-agent / tool egress allowlists** (proxy rules, approved model gateway, package mirrors, MCP or API endpoints permitted under customer policy).
+- **Source & build:** Repo read on every touched repo; write/fork rights and branch protection rules; CI/CD view/trigger and secret *names* (never values); artifact registry read/publish; code-quality or license gates.
+- **Runtime, data & elevation:** Environments (dev/test/staging/prod); read-only DB grants; vault/secrets paths (locations only); cloud console scoped to project; APM/logs/metrics; brokers/queues; feature flags; **PAM / JIT ephemeral elevation** (CyberArk, AWS SSO/PIM, Teleport, break-glass workflow and session duration).
+- **Organizational & human:** Ticket project, wiki space, service catalogue, change-control tooling, on-call/vendor portals; introductions to system owners (`02b-ownership.md`), an onboarding buddy, and decision ceremonies.
 
-**Foundation**
-- Network access — VPN, or the office network, or a jump host / VDI
-- SSO or directory account, and any MFA enrolment
-- Corporate email and chat, plus the specific team channels
-- Laptop or VDI itself, with whatever developer entitlement it needs
+### 2. Map approver, lead time, chained prerequisites, and revocation impact
 
-**Source and build**
-- Source control read, on every repo the change touches — usually more than one
-- Source control write or fork rights, plus the branch protection rules that apply
-- CI/CD: view builds, trigger builds, view secrets *(names, not values)*
-- Artifact registry read; publish rights only if you'll release
-- Any pre-commit or quality gate that needs an account (Sonar, licence scanning)
+For every needed item record: **approver role** (specific role/team, never "IT"), **request path** (portal/ticket/form), **lead time with confidence tag** (`[confirmed]` from recent ticket/new joiner, `[inferred]` from org norm, `[unverified]` if guessed), **chained prerequisites** (manager sign-off, compliance training, prerequisite account), and **revocation impact** (what breaks or loses ownership when this grant expires at offboarding — feeds `handover-pack`).
 
-**Runtime and data**
-- Environments: which of dev / test / staging / pre-prod / prod, and read vs. deploy
-- Database access per environment, read-only first
-- Secrets manager or vault — paths, not values
-- Cloud console, scoped to the relevant subscription or project
-- Monitoring, APM, and log aggregation — often overlooked, and the fastest way to understand a live system
-- Message brokers, queues, or event streams
-- Feature flag console
+### 3. Sequence by descending lead time
 
-**Organizational**
-- Ticket system, on the right project and board
-- Wiki / Confluence / SharePoint, on the right space
-- Architecture or service catalogue (Backstage or equivalent)
-- Change management tooling, if you'll take anything to a CAB
-- On-call or paging tooling, if you'll be in the rotation
-- Vendor or partner portals, for COTS and integration engagements
+Order draft requests by longest lead time first, even if needed weeks later (e.g., prod read-only DB grant requiring training + dual approval starts day one). Prepare independent requests in parallel. Submit only through the approved route with explicit authorization for the action and recipients.
 
-**Human**
-- Introduction to the system owners named in `02b-ownership.md`
-- A named onboarding buddy — worth asking for explicitly, and rarely refused
-- Standing invitations to the ceremonies where decisions actually get made
+### 4. Verify grants with a smoke-test (`granted-verified`)
 
-### 2. For each item, find the approver and the lead time
+A closed ticket is **not** working access. IAM propagation, IP allowlists, MFA groups, or missing DB schema grants fail silently until tested. Run a read-only smoke-test (e.g., `git ls-remote`, `SELECT 1`, read-only API `GET`, PAM checkout dry-run) before promoting status from `granted-untested` to `granted-verified`.
 
-This is the step that pays for the skill. For every needed item, establish:
+### 5. Find workarounds and maintain an unblocked queue
 
-- **Who approves it** — a named person or a specific role, not "IT"
-- **How it's requested** — self-service portal, ticket type, email, a form
-- **Typical lead time** — ask someone who's been through it; new joiners in the team are the best source because they did it recently
-- **Prerequisites** — many requests require a manager's approval, a completed training module, or another access that must land first
+For each blocked item ask: *what gives eighty percent of this safely?*
 
-Chained prerequisites are what turn a three-day wait into three weeks. Look for them specifically.
-
-### 3. Sequence by lead time, not by need date
-
-Request long-lead items **first**, even when you won't need them for weeks. A production database grant needing two approvals and a compliance training module should be in flight on day one, not the day before you need it.
-
-Order draft requests by descending lead time. Submit only through the approved route with explicit authorization for the action and recipients.
-
-### 4. Find the workaround for anything blocked
-
-Blocked access rarely blocks all the work behind it. For each blocker, spend two minutes on the question: *what would give me eighty percent of this?*
-
-| Blocked on | Frequently available instead |
+| Blocked on | Frequently available workaround |
 |---|---|
-| Production database | Read replica, staging with representative data, or a saved query someone runs for you |
-| Prod deploy rights | Pair with someone who has them — often faster than the approval, and better for the relationship |
-| A repository | A colleague's local clone, an artifact with sources attached, or the mirror in the registry |
-| Monitoring console | Exported dashboards, or asking someone to screenshot the panel |
-| Real data | Synthesized fixtures — see `test-data-strategy` |
-| Environment access | A recorded walkthrough from someone who has it |
+| Production DB | Read replica, staging with representative shape, or owner-run sanitized query |
+| Prod deploy / PAM | Pair with an authorized deployer — faster than approval and builds trust |
+| Repository | Mirror in internal registry or colleague walkthrough |
+| Monitoring / logs | Exported dashboard JSON or owner-shared panel snapshots |
+| Real data | Synthesized fixtures via `test-data-strategy` |
 
-Record the workaround *and* keep the request open. Workarounds are how you keep moving; they are not a substitute, and quietly abandoning the request means you hit the same wall harder later.
+Record the workaround *and* keep the primary request open. Maintain a visible queue of unblocked work (`../_shared/enterprise-constraints.md`): reading available code, drafting specs, preparing interview questions.
 
-### 5. Keep a queue of unblocked work
+### 6. Track, chase on the date, and stop
 
-Maintain, visibly, the list of things you can do right now that don't depend on any pending request. See `../_shared/enterprise-constraints.md`. Reading available source, drafting the spec, preparing interview questions, and building this register itself are almost always available.
+Give every pending item an **expected-by date**. When it passes, draft one polite chase citing the ticket ref (send only when authorized). Two unanswered chases past the date become factual evidence for `escalation-and-renegotiation`.
 
-The point is partly practical and partly reputational: an FDE visibly productive during week one's access limbo is judged very differently from one who spent it waiting.
-
-### 6. Track, and escalate on the date
-
-Give every pending request an **expected-by date**. When it passes, chase — once, politely, to the named approver, with the request reference.
-
-A blocker without a date is invisible and drifts indefinitely. A blocker with a date, an owner, and a record of two chases is a fact you can escalate with, and it makes the eventual conversation about a slipped timeline a matter of record rather than opinion.
-
-**Stop for today** when every *needed* item has an approver, a request path, a request reference or a reason it cannot be filed yet, and an expected-by date. Granted is not the stop — requested-and-tracked is.
-
-If `00-engagement.md` is missing, offer `fde-orient` first. Without the archetype you will request too much or too little.
+**Stop** for today when every *needed* item has: an approver role, request path, ticket ref (or explicit reason it cannot be filed), lead time tagged `[confirmed]`/`[inferred]`/`[unverified]`, expected-by date, revocation impact, and either a verified smoke-test (`granted-verified`) or a workaround + unblocked work item. Granted is not the stop — requested, verified-where-landed, and tracked is.
 
 ## Output template
 
 Write to `<workspace>/00b-access.md`:
 
-```markdown
-# Access register
+````markdown
+---
+type: Access Register
+title: Access register — <engagement>
+description: Tracked credentials, PAM/JIT elevation, egress allowlists, workarounds, and offboarding revocation impact.
+tags: [onboarding, access, critical-path]
+status: live
+generated:
+  by: fde-skills/access-and-onboarding
+  at: "<YYYY-MM-DDTHH:MM:SSZ>"
+sources:
+  - id: charter
+    resource: ./00-engagement.md
+    title: Engagement charter
+  - id: tickets
+    resource: "ITSM/IAM access queue (TICKET-102, DBA-441, SEC-209)"
+    title: Access requests and smoke-test logs
+x-fde-engagement: <engagement-slug>
+x-fde-source-revision: <repo>@<short-SHA>
+x-fde-confidence: "Repo read confirmed via smoke-test; DB and PAM lead times inferred from recent team tickets; egress proxy unverified"
+x-fde-owner: "team:fde-delivery"
+x-fde-skill: access-and-onboarding
+---
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** live *(update as items land)*
-**Confidence:** <what's confirmed granted vs. believed pending>
-**Source revision:** <repo>@<short SHA>, or "no repository yet"
+# Access register — <engagement>
 
-## Summary
-- **Granted:** <n> · **Pending:** <n> · **Blocked:** <n> · **Not needed:** <n>
-- **Critical path:** <the item whose lead time currently gates the engagement>
+## Executive verdict
+One of four required grants is `granted-verified` `[confirmed]`[^tickets]. Critical path is the read-only production DB grant (~10 business days `[inferred]`[^tickets]), chained behind mandatory data-privacy training. Staging replica workaround and code review keep week-one delivery unblocked.
+
+## Critical-path dependencies
+
+```mermaid
+flowchart LR
+  T["Privacy training (2d, confirmed)"] --> DB["Prod DB RO grant (10d, inferred)"]
+  SSO["SSO + MFA (granted-verified)"] --> Repo["Repo read: billing-service (granted-verified)"]
+  SSO --> PAM["Staging PAM/JIT role (pending, 3d inferred)"]
+  SSO --> Egress["AI-agent model gateway allowlist (blocked, unverified)"]
+```
 
 ## Register
 
-| # | Access | Why needed | Status | Approver | Request ref | Requested | Expected | Lead time | Workaround |
+| # | Access | Scope / PAM / Egress | Status | Approver | Ref | Expected | Lead time | Workaround | Revocation impact |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | Repo read: `billing-service` | Primary system | granted | J. Okafor | JIRA-102 | 03-02 | 03-04 | 2d | — |
-| 2 | Prod DB read-only | Verify data shape | pending | DBA team | DBA-441 | 03-02 | 03-12 | ~10d | Staging replica, stale by 24h |
-| 3 | Deploy rights, staging | Test the release path | blocked | Platform lead | — | 03-03 | — | — | Pair with T. Nakamura |
+| 1 | Repo read: `billing-service` | Read-only SSH | `granted-verified` | Platform Lead (`team:platform`) | TICKET-102 | 2026-03-04 | 2d `[confirmed]` | — | None; personal grant |
+| 2 | Prod DB read-only | Read replica, 2h JIT | `pending` | DBA Lead (`team:dba`) | DBA-441 | 2026-03-18 | ~10d `[inferred]` | Staging replica (24h stale) | Transfer saved queries to `team:payments-eng` |
+| 3 | Staging deploy (PAM/JIT) | Ephemeral 1h elevation | `workaround-in-use` | Release Lead (`team:release`) | PAM-88 | 2026-03-10 | ~3d `[inferred]` | Pair with Release Engineer (`team:release`) | Ensure >=2 permanent holders in `09-handover.md` |
+| 4 | Model gateway egress | Approved LLM proxy allowlist | `blocked` | SecOps (`team:secops`) | SEC-209 | 2026-03-14 | unknown `[unverified]` | Local deterministic scripts | Remove temporary IP/egress rule at offboarding |
 
-**Status:** `granted` · `pending` · `blocked` · `not needed` · `workaround in use`
+**Statuses:** `granted-verified` · `granted-untested` · `pending` · `workaround-in-use` · `blocked` · `not-needed`
+
+## Smoke-test verification log
+
+```bash
+# Item #1 verified 2026-03-04 [confirmed]
+git ls-remote origin HEAD   # -> 4f8a1c9 refs/heads/main (exit 0)
+```
 
 ## Chained prerequisites
-<Requests that can't start until something else lands. These drive the critical path.>
+- **Item #2 (Prod DB RO):** Requires Privacy Module PRV-101 completion before `team:dba` queue begins `[confirmed]`[^tickets].
 
 ## Unblocked work queue
-<What can proceed right now, in priority order.>
+1. Run `repo-recon` and `requirements-to-spec` on `billing-service` (unblocked).
+2. Draft `03c-test-data.md` using staging schema shapes (unblocked).
 
 ## Chase log
 | Date | Item | Action | Outcome |
 |---|---|---|---|
-```
+| 2026-03-04 | #4 | Confirmed ticket routed to `team:secops` queue | Awaiting proxy policy owner |
+
+## Gaps and unknowns
+- Exact SLA for `team:secops` egress allowlist (`SEC-209`) is `[unverified]` — owner: Platform Lead (`team:platform`).
+- Whether PAM session logs satisfy CAB audit trail is `[unverified]` — verify in `08b-change-control.md`.
+
+## Related concepts
+- [Engagement charter](./00-engagement.md)
+- [Ownership map](./02b-ownership.md)
+- [Handover pack](./09-handover.md)
+````
 
 ## Common traps
 
-**Requesting access serially.** The single most costly habit. Enumerate everything up front, prepare independent requests in parallel, ordered by lead time.
-
-**Requesting more privilege than you need.** Slows approvals, and a security reviewer who sees an unjustified prod-write request treats everything else you ask for with more suspicion.
-
-**Treating "waiting for access" as a status.** It isn't. The status is: what you requested, from whom, when, when it's expected, what you're doing meanwhile.
-
-**Not writing down who approved what.** You'll need the same access again in another environment, and the second request is trivial if you know who granted the first.
-
-**Missing chained prerequisites.** A request that silently depends on a training module you haven't started doesn't queue — it sits at zero progress while you assume it's moving.
-
-**Letting the workaround become permanent.** Verifying against a stale replica for six weeks and forgetting you never got the real thing is how an `[unverified]` claim quietly becomes a stated fact.
-
-**Forgetting that access is also social.** Being introduced to the person who owns a system is frequently worth more than the permission itself, and has a lead time of about one message.
+- **Requesting serially** instead of filing independent requests in parallel ordered by descending lead time.
+- **Trusting a closed ticket without a smoke-test** — `granted-untested` hides missing RBAC roles, VPN routes, and egress blocks until launch week.
+- **Forgetting PAM/JIT and AI-agent egress** until the first automated tool or deployment hits a silent proxy timeout.
+- **Letting workarounds become permanent** or omitting **revocation impact**, leaving broken access on the Monday after handover.

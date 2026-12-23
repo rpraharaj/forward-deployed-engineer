@@ -1,167 +1,127 @@
 ---
 name: security-compliance-check
-description: Review a change specifically for data handling before release - what sensitive data crosses this path, whether it is logged or cached, encryption in transit and at rest, secrets externalized, and whether the audit trail satisfies the stated obligation. Use as a pre-release gate on anything touching personal data, payment data, health data, money, authentication, or an audit trail, and whenever a change adds a new data field, a new external call, or a new storage location. Complements rather than replaces the organization's own security review, whose lead time you should already know.
+description: "Run a post-build, pre-release security and data-handling review on the actual code diff — sensitive data destinations, secrets/history, TLS/encryption, input validation/SSRF/injection, new dependency CVEs/licenses, erasure/residency, audit trail, and authorization — appending to 08-release-readiness.md. Use before release on regulated or sensitive diffs. Not for pre-build threat modeling (security-architecture-review) or runtime log-sample NFR validation (nfr-validation)."
 ---
 
 # Security and compliance check
 
-The pre-release pass on data handling.
+The post-build, pre-release pass on what the actual diff does with data, secrets, inputs, and permissions.
 
 ## Why this exists
 
-Security review in a large organization has a lead time — often weeks — and it happens at the end. That produces two bad outcomes: a change blocked days before release by something that could have been designed differently, or a change that passes because the reviewer had twenty minutes and no context.
+Formal security reviews often carry multi-week lead times and happen right before launch. Equally common, serious leaks enter casually — a sensitive field added to an exception log, an error tracker capturing request bodies, a new event copying PII to downstream consumers, or a missing tenant filter.
 
-This skill is the pass **you** do, early and with full context, so the formal review finds nothing surprising. It doesn't replace the organization's review. It makes it fast.
+This skill prepares a complete, cited evidence pack on the **built diff** so formal review confirms quickly instead of discovering surprises at go-live. It prepares for — never replaces — the organization's security sign-off.
 
-There's a narrower reason too. The most common data-handling defects are not sophisticated attacks — they're a field added to a log line, a payload cached somewhere new, a token in an error message. They're introduced casually, they pass code review because they look harmless, and they're found in an audit a year later.
+## When this applies / when it doesn't
 
-## When this applies
+Use pre-release on any change touching personal, financial, health, auth, or audit data; adding a new field, outbound call, storage destination, or dependency; or operating inside SOX/PCI/HIPAA/GDPR scope.
 
-- Pre-release, on anything touching personal, payment, or health data
-- Anything touching money, authentication, authorization, or an audit trail
-- A change adds a new data field, a new external call, or a new storage location
-- Anything already inside a regulatory scope — SOX, PCI, HIPAA, GDPR
+**Boundary vs neighboring skills:**
+- **Pre-build architecture, trust-boundary DFD, sub-processor disclosures, and STRIDE/OWASP threat modeling** → `security-architecture-review` (`03d-security-architecture.md`).
+- **Runtime log-sample verification and audit-field NFR checks in staging** → `nfr-validation` Step 4.
+- **This skill** audits the **actual post-build diff** before release and appends to `08-release-readiness.md`.
 
-## When it doesn't
-
-- Changes that touch no data and no external surface
-- Internal tooling with no sensitive data
-- This is not a penetration test or a threat model, and shouldn't be presented as one
+Skip for changes touching no data, external surface, dependencies, or permissions, and never represent this check as a penetration test.
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and follow `../_shared/okf-conventions.md`.
 
-- `<workspace>/03b-nfrs.md` — the data classification and audit obligations
-- `<workspace>/06-blast-radius-*.md` — where data flows
-- `<workspace>/06b-change-log.md` — what actually changed
-
-Know the organization's own review process and its lead time before starting. See `change-control-navigation`.
-
-**First action, not last:** start the organization's formal review as soon as you know the data classification. An available agent security-review command may assist but does not replace required review. The rest of this skill is so that review finds nothing surprising. Starting it at go-live is the failure the why-section describes.
+- `<workspace>/03b-nfrs.md` — data classifications, residency, erasure, and audit rules
+- `<workspace>/03d-security-architecture.md` *(optional)* — pre-build controls to verify in the diff
+- `<workspace>/06-blast-radius-*.md` & `<workspace>/06b-change-log.md` — diff scope and data flows
+- Read `../_shared/change-review.md` and `../_shared/enterprise-constraints.md`
+- **Start formal review early:** confirm review process and lead time via `change-control-navigation` well before release.
 
 ## Procedure
 
-### 1. Establish what data is actually in scope
+### 1. Classify every touched field (including indirect PII)
 
-List every field the change touches, and classify each: personal, financial, health, authentication, or none.
+List every new or modified field (`personal`, `financial`, `health`, `auth`, `none`). Flag indirect identifiers and re-identification combos (order ID + timestamp + postcode). Where classification belongs to Security/Legal, tag your assessment `[inferred]` and name the confirming role.
 
-Be precise about derived and indirect data. An order ID isn't personal; an order ID plus a timestamp plus a postcode frequently is, because it identifies someone. A "currency" field is not sensitive alone, but if it reveals location it may be. Aggregates can re-identify.
+### 2. Trace data destinations, erasure, and cross-border residency
 
-Where the classification isn't yours to make — and it usually isn't — record what you believe and who must confirm.
+Follow each sensitive field across every destination the diff touches:
+- **Logs, metrics, traces, support/error-tracker payloads** (including exception messages and stack traces)
+- **Caches** (in-memory, Redis, CDN, browser — check TTL and encryption)
+- **Events & queues** (adding a field copies it into every consumer's retention boundary)
+- **External APIs, persistence, backups, and replicas**
+- **Right-to-erasure & cross-border residency:** Confirm new tables, buckets, caches, or event streams participate in existing deletion/anonymization workflows and keep regulated data inside approved geographic regions.
 
-### 2. Follow the data to everywhere it now goes
+### 3. Scan secrets, history, TLS, and encryption at rest
 
-The core of the check. For each sensitive field, trace where the change causes it to travel:
-
-- **Logs** — application, access, audit, error. Including exception messages and stack traces, which frequently carry the payload that caused them.
-- **Metrics, traces, and support-ticket payloads** — the same leak class as logs, often missed.
-- **Caches** — in-memory, Redis, CDN, browser. What's the TTL, and is it encrypted?
-- **Messages and events** — a published event is a copy of the data in a system with different retention and different consumers
-- **External calls** — including monitoring, analytics, and error-reporting services. Third-party error trackers ingesting a full request body is a very common and easily-missed leak.
-- **Persistence** — new columns, new documents, new files
-- **Backups and replicas** — inherited automatically, and inherit the retention obligations too
-
-The event-publishing case deserves particular attention. Adding a field to an event payload silently copies it into every consumer's storage, under their retention rules, outside your control.
-
-### 3. Check secrets handling
-
-Use `../_shared/change-review.md` to inventory branch commits plus staged, unstaged, and untracked changes against the actual target branch. Run the organization's approved scanner locally with redacted output. If no scanner is available, inspect the changed files locally and report only path, line number, and finding type; never print matching values or raw hunks into chat. Record the scan's scope and limitations rather than claiming grep proves the absence of secrets.
-
-Then the questions grep can't answer: are new secrets externalized to the vault or config rather than committed? Is anything logged at debug level that wouldn't be at info? Are test fixtures carrying real credentials? Has anything been committed and then removed — which does **not** remove it from history?
+Use `../_shared/change-review.md` across branch commits plus staged, unstaged, and untracked files. Run the approved local scanner with redacted output — **never print secret values or raw credential hunks into chat or artifacts**. Check git history for removed secrets using key names only:
 
 ```bash
-# A secret removed in a later commit is still in history
-git log --format=%h -S '<non-secret field or key name>' -- '<changed-path>'
+git log --format=%h -S '<non-secret-key-name>' -- '<changed-path>'
 ```
 
-This prints commit IDs only. Do not search with the credential itself or display raw historical patches; inspect flagged commits locally using a redacting workflow.
+If a real secret hit history, escalate immediately for **rotation** (deletion alone does not remove exposure). Verify TLS certificate verification is **enabled** on all outbound calls (watch for proxy bypasses per `../_shared/enterprise-constraints.md`) and cite platform encryption at rest.
 
-If something sensitive is in history, say so immediately. It needs a rotation, not a deletion, and the rotation is the urgent part.
+### 4. Check input validation, SSRF, injection, and new dependencies
 
-### 4. Check transit and rest
+Inspect the actual diff for common high-severity defects:
+- **Injection & input validation:** Parameterized SQL/ORM bindings (no string concatenation), strict schema/allow-list validation on untrusted input, safe HTML/CSV/command encoding, and safe deserialization.
+- **SSRF & outbound calls:** Any user-influenced URL/host/webhook must enforce allow-lists and block link-local/metadata IPs (`169.254.169.254`, internal RFC1918 ranges).
+- **New dependencies (CVE & license):** For any new library or container image in the diff, verify CVE scan status (Critical/High = 0 or approved waiver) and OSS license compliance against `03b-nfrs.md`.
 
-- New external calls over TLS, with certificate verification **on**? Look specifically for verification disabled as a proxy workaround — see `../_shared/enterprise-constraints.md`.
-- New storage encrypted, or covered by existing platform encryption?
-- New fields inheriting the existing encryption, or bypassing it?
+### 5. Verify authorization, audit trail, and conditional AI controls
 
-Where the platform already handles this, say so and cite it. "Encrypted at rest by the platform's default disk encryption" is a legitimate answer, and knowing it saves everyone time.
+- **Authorization (not just authentication):** Verify role/scope checks **and** data-layer tenant filtering on every new endpoint, query, or field (presentation-layer filtering is bypassable).
+- **Audit trail:** Confirm actor, timestamp, before/after state, retention, and tamper-evidence match `03b-nfrs.md` and `03d-security-architecture.md`.
+- **Conditional AI/Agent check:** If the diff invokes an LLM, retrieval pipeline, or autonomous tool call, verify prompt-injection guardrails, data-retention/zero-training settings, and exercised action boundaries via `agent-action-safety` *(fde-ai)* and `ai-red-teaming-and-guardrails` *(fde-ai)* (or record equivalent evidence/gaps if `fde-ai` is unavailable).
 
-### 5. Verify the audit trail against the stated obligation
+### 6. Append to `08-release-readiness.md` (with missing-file bootstrap)
 
-Where `nfr-baseline` recorded one, check the change actually produces it: who did it, when, what changed from what to what, and is it retained for the required period.
+Write a 20-minute reviewer-ready pack under `## Security and compliance check` in `<workspace>/08-release-readiness.md`, recording the exact **`Revision` SHA**.
 
-Then check the audit trail is **tamper-evident** where that's required — an audit log the application can rewrite is not an audit log for most compliance regimes.
+**Missing-file bootstrap rule:** If `<workspace>/08-release-readiness.md` does **not** exist yet, create it with valid OKF v0.3 frontmatter (`type: Verification Record`, `x-fde-skill: security-compliance-check`, `x-fde-source-revision: <repo>@<SHA>`, and `x-fde-confidence` explicitly noting `release-readiness` has not yet run), then append `## Security and compliance check`. If it exists, preserve all existing sections and `x-*` keys and update `generated.at` and `sources`.
 
-### 6. Check authorization, not just authentication
+**Stop** once every touched field, destination, erasure/residency check, secret/TLS/injection/dependency check, authz/audit verification, and open formal-review question is recorded against the exact revision SHA. Do not treat this pre-check as formal security approval.
 
-A frequently-missed distinction. The change may correctly require a logged-in user and still let that user access another tenant's data.
+## Output template
 
-For any new endpoint, field, or query: who is allowed to see this, is that enforced, and where? Multi-tenant systems specifically — is the tenant filter applied at the data layer, or relied upon at the presentation layer where a crafted request bypasses it?
-
-### 7. Write it up for the reviewer who has twenty minutes
-
-Structure the output so a security reviewer can confirm rather than investigate. Lead with what changed about data handling, then the classification, then the specific answers.
-
-A review pack that answers the standard questions before they're asked converts a three-week review into a short one, and that alone justifies the skill.
-
-## Output
-
-Append to `<workspace>/08-release-readiness.md`:
+Append to `<workspace>/08-release-readiness.md` (bootstrapping OKF v0.3 frontmatter if the file is absent):
 
 ```markdown
 ## Security and compliance check
 
-**Date:** <YYYY-MM-DD> · **Reviewer:** FDE (pre-check) · **Formal review:** <status, ref>
+**Date:** 2026-03-18 · **Revision:** `payments-api@a3f9c1` · **Pre-check by:** FDE · **Formal review:** SEC-882 (`human:rev-sec-412`, pending)
 
-### Data in scope
-| Field | Classification | New? | Confirmed by |
-|---|---|---|---|
-| `currency` | non-personal | yes | Security, 03-18 |
-| `customer_id` | personal (indirect) | no — existing | — |
+### Executive Verdict
+Diff `payments-api@a3f9c1` introduces one non-personal field (`currency`), zero new external dependencies, parameterized queries, and repository-layer tenant isolation `[confirmed]`[^diff-scan]. **One open question blocks formal sign-off:** whether the third-party error tracker scrubs full HTTP request bodies (`[unverified]`). Pre-build controls from `/03d-security-architecture.md` are verified in code except the error-tracker config.
 
-### Where it now flows
-| Destination | Sensitive data? | Encrypted | Retention | Notes |
-|---|---|---|---|---|
-| `refunds` table | yes | platform at-rest ✅ | 7y per policy | |
-| `refund.processed` event | **yes — new field** | in transit ✅ | consumer-controlled | 4 consumers inherit this |
-| Application logs | no | — | 30d | Verified — no PII in new log lines |
-| Error tracker | **unverified** | — | vendor-controlled | Does it capture request bodies? |
+### Data Classification, Destinations & Residency
+| Field | Classification | Destination | Encrypted | Erasure / Residency | Confidence |
+|---|---|---|---|---|---|
+| `currency` | Non-personal (`team:security-arch`) | `refunds` table | Platform KMS at-rest ✅ | Inherits EU DB residency & 7y policy | `[confirmed]`[^diff-scan] |
+| `currency` | Non-personal | `refund.processed` Kafka | TLS in-transit ✅ | 4 consumers inherit retention | `[confirmed]`[^diff-scan] |
+| `customer_id` | Indirect PII (existing) | Error tracker SDK | TLS ✅ | **Unverified** if full body sent to US vendor | `[unverified]` |
 
-### Secrets
-- Changed paths scanned with <tool, revision, date>; <findings and limitations>, values redacted
-- History checked for <non-secret key names>; <coverage and unresolved findings>. A key-name search alone does not prove the absence of credentials.
-- TLS verification enabled on the new FX call `[confirmed: FxClient:22]`
-
-### Audit
-- Actor, timestamp, before/after recorded `[confirmed: RefundAudit:44]`
-- Retention 7y via existing policy ✅
-- Tamper-evidence: append-only table `[inferred — no delete grant, not verified]`
-
-### Authorization
-- New endpoint requires `REFUND_WRITE` ✅
-- Tenant filter applied at repository layer `[confirmed: RefundRepository:88]`
-
-### Open items for formal review
-| # | Question | Why it matters |
+### Diff Security Controls
+| Control Area | Finding & Citation | Verdict |
 |---|---|---|
-| 1 | Does the error tracker capture full request bodies? | Would leak payloads to a third party |
+| Secrets & git history | Approved scanner run on `a3f9c1` (0 hits; sample limitations noted); key-name history clean | ✅ `[confirmed]`[^diff-scan] |
+| Transit & TLS | `FxClient.java:22` enforces TLS 1.3 + default cert verification | ✅ `[confirmed]`[^diff-scan] |
+| Input validation / SSRF / Injection | Enum allow-list on `currency` (`RefundController.java:41`); parameterized JPA; static FX base URL (no SSRF) | ✅ `[confirmed]`[^diff-scan] |
+| New dependencies (CVE / license) | Zero lockfile/dependency additions in diff (`git diff --stat`) | ✅ `[confirmed]`[^diff-scan] |
+| Authorization & tenant isolation | `@PreAuthorize("hasRole('REFUND_WRITE')")` + repo-layer `WHERE tenant_id = :tid` (`RefundRepository.java:88`) | ✅ `[confirmed]`[^diff-scan] |
+| Audit & tamper-evidence | Actor, timestamp, before/after written to append-only table (`RefundAudit.java:44`; no delete grant `[inferred]`) | ⚠️ `[inferred]` |
+| AI/Agent safety *(conditional)* | Not applicable (no LLM or tool-calling paths in diff) | n/a |
+
+### Open Items & Gaps for Formal Review
+| # | Question / Gap | Risk if Unresolved | Owner |
+|---|---|---|---|
+| 1 | Does the error-tracker SDK scrub HTTP request bodies before shipping to vendor? | Potential PII leakage + cross-border residency breach | `team:platform-sre` |
+| 2 | Confirm DB role lacks `DELETE`/`UPDATE` grant on `refund_audit` | Audit trail tamper-evidence requirement (`N3`) | `team:dba` |
+
+[^diff-scan]: Local diff inspection and redacted secret scan on `payments-api@a3f9c1` (2026-03-18).
 ```
 
 ## Common traps
 
-**Checking the code, not the data flow.** The leak is usually a destination, not a line.
-
-**Forgetting error paths.** Exception messages and stack traces carry the payload that caused them.
-
-**Forgetting third-party monitoring.** Error trackers ingesting request bodies is a very common leak.
-
-**Missing event payloads.** Adding a field copies it into every consumer's storage under their retention rules.
-
-**Deleting a committed secret instead of rotating it.** It's still in history. Rotation is the urgent part.
-
-**Checking authentication and not authorization.** Logged in is not the same as allowed.
-
-**Tenant filtering at the presentation layer.** A crafted request bypasses it.
-
-**Treating this as a substitute for formal review.** It's preparation for it. Know the lead time and start it early.
+- **Checking only code lines instead of data destinations** (error trackers, event payloads, caches, backups).
+- **Deleting a committed secret instead of triggering rotation** (it remains in git history).
+- **Checking authentication without data-layer authorization/tenant filtering**, or skipping SSRF/injection and new-dependency checks.
+- **Confusing this post-build diff check with pre-build `security-architecture-review` or runtime `nfr-validation`, or presenting it as formal sign-off.**

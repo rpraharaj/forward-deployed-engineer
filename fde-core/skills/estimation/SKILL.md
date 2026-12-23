@@ -1,200 +1,153 @@
 ---
 name: estimation
-description: Size work under genuine uncertainty, grounded in feasibility findings rather than optimism - ranges rather than points, explicit assumptions, the organizational overheads engineers routinely forget, and a clear statement of what would move the number. Use when asked how long something will take, when a date is being committed to, when a plan needs sizing, or when someone wants a single number and you need to communicate uncertainty honestly. Requires feasibility-probe first - an estimate produced before anyone looked at the code is a guess wearing a number.
+description: "Produce grounded effort and elapsed-time ranges (Optimistic/Likely/Pessimistic) from feasibility shapes, separating serial vs parallelizable organizational overheads, applying PERT/RSS aggregation, and stating falsifiable assumptions and range-narrowing actions. Use when asked how long work will take or sizing a delivery plan. Not for pre-feasibility guesses (feasibility-probe), exploratory spikes (timebox), or work sequencing (delivery-plan)."
 ---
 
 # Estimation
 
-Putting a number on it without lying.
+Putting a grounded range on the work without lying.
 
 ## Why this exists
 
-Estimates fail for two reasons, and only one of them is about estimating.
+Estimates fail for two reasons: **ungrounded sizing** before anyone inspected the code (`feasibility-probe` fixes that) and **estimating coding while being held to delivery** — four days of coding routinely take three weeks elapsed after PR review latency, DBA tickets, test-data prep, CI flakes, and release windows. Separating effort from elapsed time, measuring real org overheads, and showing what narrows the spread keeps commitments honest.
 
-The first is **ungrounded sizing** — a number produced before anyone looked at the code. `feasibility-probe` exists to fix that, and this skill depends on it absolutely. Estimating without it is guessing with extra confidence.
+## When this applies / when it doesn't
 
-The second is that engineers estimate **the coding** and are then held to **the delivery**. The code takes four days; the change lands three weeks later, after review latency, a schema approval, a security scan, a release window, and two rounds of UAT feedback. Nobody was wrong about the coding.
-
-An FDE is exposed on both counts, plus a third: you don't know this organization's overhead yet, and it varies enormously. In some places a PR merges in an hour; in others it takes nine days and two sign-offs.
-
-## When this applies
-
-- "How long will this take?"
-- A date is being committed to
-- Sizing a delivery plan
-- Someone wants a single number
-
-## When it doesn't
-
-- Feasibility hasn't been done — do that first, and say why
-- The work is genuinely exploratory. A spike gets a **timebox**, not an estimate.
-- Deciding *whether* to do something. That's `solution-design`, where relative cost is enough.
+**Applies:** "How long will this take?"; sizing a `delivery-plan`; a date is being committed to; communicating uncertainty when stakeholders ask for a single number.
+**Does not apply:** `04-feasibility.md` does not exist yet (run `feasibility-probe` first); exploratory spikes (give a timebox, not an estimate); choosing *whether* to build (`solution-design`).
+**Fast-path / Timeboxed mode (20 min):** Before a planning meeting, size each feasibility requirement as O/L/P effort, list the top 2–3 serial elapsed overheads with confidence tags, and state the #1 action that narrows the range; still refuse a single-point number.
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and `../_shared/okf-conventions.md`.
 
-- `<workspace>/04-feasibility.md` — **required.** The change shapes, sites, and deceptive costs are the input.
-- `<workspace>/06-blast-radius-*.md` — coordination cost lives here
-- `<workspace>/00b-access.md` — blocked access is calendar time
+- `<workspace>/04-feasibility.md` — **required.** Shapes, sites, and deceptive costs drive effort.
+- `<workspace>/06-blast-radius-*.md` — cross-team coordination cost
+- `<workspace>/00b-access.md` — pending access lead times
 - `<workspace>/02b-ownership.md` — review and approval paths
+- `<workspace>/08b-change-control.md` — CAB deadlines, freezes, and release windows
+- `<workspace>/03c-test-data.md` — test data synthesis/masking effort
+- `<workspace>/01-environment.md` — local build/test baseline and pre-existing suite runtime
 
 ## Procedure
 
-### 1. Estimate from the feasibility shapes
+### 1. Size effort per requirement from feasibility shapes
 
-`feasibility-probe` classified each requirement by shape. The shape predicts cost far better than intuition about difficulty:
+Translate each `04-feasibility.md` shape and deceptive cost into three effort numbers (**O**ptimistic / **L**ikely / **P**essimistic person-days):
+- **Configuration:** small effort, potentially high queue wait if environment is unreachable
+- **Extend existing:** small–medium, predictable
+- **New component:** medium, cleanest to bound
+- **Modify shared / Cross-cutting:** cost scales with callers, ripple sites, and consumers — never size by lines of core logic alone
 
-| Shape | Sizing note |
-|---|---|
-| Configuration | Small — unless the config lives in an environment you can't reach, which makes it a queue-wait |
-| Extend existing | Small to medium, and predictable |
-| New component | Medium, usually the best-estimated shape |
-| Modify shared | **Cost is in the callers, not the change.** Count them. |
-| Cross-cutting | Largest and most underestimated. Looks small at every individual site. |
+### 2. Measure real overheads and separate Serial vs Parallelizable
 
-Every deceptive cost in the feasibility artifact is a line item. If it wasn't worth listing there, it isn't worth ignoring here.
+Organizational overheads routinely consume 35–60% of calendar time: PR review latency, characterization/test writing, test-data prep (`03c-test-data.md`), CI flake/runtime (`01-environment.md`), schema/security/CAB approvals (`08b-change-control.md`), shared staging contention, rework, and consumer coordination.
 
-### 2. Add the overheads engineers forget
-
-Routinely a third to a half of elapsed time, and invisible in a coding estimate:
-
-- **Review latency** — not review effort. How long does a PR actually sit? Measurable: `git log` the merge timestamps against PR creation.
-- **Test writing**, including characterization tests if coverage is thin
-- **Test data** — in a regulated organization this can dominate. See `test-data-strategy`.
-- **CI time**, and the flake rate. A suite that fails spuriously one run in four costs real days.
-- **Approvals** — schema, security, architecture, change board. Lead times, not effort.
-- **Environment waits** — deploy slots, shared staging contention
-- **Rework from feedback** — assume at least one round
-- **Coordination** with every team `blast-radius` identified
-
-Measure rather than guess where you can:
+Measure PR review latency from the host CLI (filtering out automated bots and noting that long-lived **draft PRs** inflate `createdAt -> mergedAt`):
 
 ```bash
-# PR created → merged, if the host CLI exists. Merge-commit dates alone are not review latency.
-gh pr list --state merged --limit 20 --json createdAt,mergedAt,title 2>/dev/null
+# Sample recent merged human PRs (exclude bots; inspect isDraft/title for long-lived drafts)
+gh pr list --state merged --limit 40 --json number,author,createdAt,mergedAt,isDraft,title \
+  --jq '[.[] | select(.author.login | test("bot|dependabot|renovate"; "i") | not)] | .[0:20]' 2>/dev/null
 ```
 
-If that is empty (squash history, no `gh`, Azure DevOps), ask someone who merges here, or tag review latency `[unverified]`. Do not invent a number from `git log --merges`.
+If host CLI data is unavailable (no `gh`, GitLab/ADO without CLI), ask an active maintainer or tag review latency `[unverified]`. **Never fabricate PR review latency from `git log --merges`** — git commits do not record when a PR was opened, and squash-merge repos lack merge commits.
 
-### 3. Give a range, and say what drives it
+Mark every overhead explicitly as **Serial** (adds directly to critical-path elapsed time) or **Parallelizable** (runs concurrently with coding/other approvals once started in Week 1).
 
-Single-point estimates are read as commitments regardless of how they're framed. Give three numbers:
+### 3. Aggregate ranges honestly (PERT / RSS vs correlated risk)
 
-- **Optimistic** — everything known is true and nothing waits
-- **Likely** — one thing goes wrong, normal review and approval latency
-- **Pessimistic** — an unknown resolves badly
+Do not present naive sums of all Optimistic and all Pessimistic numbers as the realistic bound for independent tasks — every task simultaneously hitting worst-case is artificially wide. Instead:
+- For **independent task uncertainties**, compute PERT expected effort $E_i = (O_i + 4L_i + P_i) / 6$ and combine standard deviations $\sigma_i = (P_i - O_i) / 6$ via root-sum-of-squares ($\sigma_{\text{total}} = \sqrt{\sum \sigma_i^2}$), giving a realistic range around $\sum E_i \pm 1.5\sigma_{\text{total}}$.
+- For **correlated / shared risks** (e.g., a single CAB cycle, a shared freeze, or one blocked DBA team), add their elapsed impact **linearly** — they do not diversify away.
 
-The spread is information. A 3–15 day range says something a "7 days" doesn't: that the uncertainty is the story, and reducing it may be more valuable than starting.
+### 4. Separate Effort vs Elapsed, write falsifiable assumptions, and name narrowing actions
 
-**Narrow the range by resolving unknowns, not by choosing a number.** If the spread is uncomfortable, the answer is a spike or an access request, not optimism.
+State both **Effort (person-days)** and **Elapsed (working days)** prominently. Phrase assumptions as testable conditions with exact delta (*"Assumes DBA review <= 5d; each day past 5 adds +1d elapsed"*). Close with 1–3 concrete actions (access grant, 2h spike, owner answer) showing exactly how much spread each removes.
 
-### 4. Separate effort from elapsed time
-
-The distinction that causes the most damage when lost.
-
-- **Effort** — person-days of actual work
-- **Elapsed** — calendar time from start to done
-
-Three days of effort can be three weeks elapsed: two days blocked on a DBA ticket, four on review, and a release window on Thursdays. Give both, and be explicit that a stakeholder asking "how long" almost always means elapsed while an engineer answering almost always means effort.
-
-### 5. State the assumptions as conditions
-
-Every estimate rests on assumptions. Make them explicit and falsifiable, because an assumption that fails silently is what turns a slip into a surprise:
-
-> Assumes the DBA schema approval takes under 5 working days *(observed range: 2–11 on recent tickets)*. If it exceeds that, add the excess directly to elapsed time.
-
-That phrasing does real work. It tells the reader which number moves, by how much, and when they'll know — converting a broken assumption from a surprise into a tracked condition.
-
-### 6. Say what you'd need to be more confident
-
-Close with it. Usually one to three items: an access grant, a two-hour spike, an answer from another team.
-
-This is often the most actionable thing in the document. "I can give you ±2 days instead of ±8 if I can get read access to the reporting schema" is a trade a delivery lead will take immediately.
-
-### 7. Re-estimate when facts change, and say so
-
-An estimate is a statement about what was known on a date. When an unknown resolves badly, re-estimate and communicate it **immediately** — see `escalation-and-renegotiation`.
-
-A delivery lead who learns about a two-week slip four weeks late has lost the options they had at week one. That, not the slip, is what damages trust.
+**Stop** when every feasibility requirement has O/L/P effort, overheads are classified Serial vs Parallelizable with confidence tags, PERT/RSS + correlated elapsed ranges are calculated, assumptions are falsifiable, exclusions are explicit, and range-narrowing actions are listed.
 
 ## Output template
 
-Write to `<workspace>/05b-estimate.md`, or a section of the delivery plan:
+Write to `<workspace>/05b-estimate.md`:
 
-```markdown
+````markdown
+---
+type: Feasibility Assessment
+title: Estimate — <scope>
+description: Grounded effort and elapsed-time ranges, serial vs parallel overheads, falsifiable assumptions, and narrowing actions.
+tags: [estimation, sizing, uncertainty]
+status: draft
+generated:
+  by: fde-skills/estimation
+  at: "<YYYY-MM-DDTHH:MM:SSZ>"
+sources:
+  - id: feas
+    resource: ./04-feasibility.md
+    title: Feasibility probe
+  - id: cc
+    resource: ./08b-change-control.md
+    title: Change control schedule
+  - id: gh-pr
+    resource: "gh pr list --state merged (20 human PRs, median 2.8d)"
+    title: Measured PR review latency
+x-fde-engagement: <engagement-slug>
+x-fde-source-revision: <repo>@<short-SHA>
+x-fde-confidence: "Coding effort grounded in 04-feasibility.md; PR latency confirmed via gh; Team D coordination unverified"
+x-fde-owner: "team:fde-delivery"
+x-fde-skill: estimation
+---
+
 # Estimate — <scope>
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Basis:** `04-feasibility.md` @ `<SHA>`
-**Confidence:** <and where the uncertainty concentrates>
-**Status:** draft
-**Source revision:** <repo>@<short SHA>, or "no repository yet"
+## Executive verdict
+**Effort:** **8–14 person-days** (PERT expected 10.7d, $\sigma$ = 1.6d) · **Elapsed:** **16–31 working days** `[inferred]`[^feas][^cc]. Serial CAB cutoff, DBA review, and unconfirmed `team:checkout` contract compatibility drive >60% of the calendar spread; a 2h spike + access grant cuts elapsed spread in half.
 
-## Headline
-**Effort: <n>–<n> person-days · Elapsed: <n>–<n> working days**
+## Effort by requirement
+| Req | Shape | Effort (O / L / P d) | PERT $E$ / $\sigma$ | Confidence | Notes |
+|---|---|---|---|---|---|
+| R1 | Extend existing (3 sites) | 1 / 2 / 3 | 2.0 / 0.33 | `[confirmed]`[^feas] | Well understood; unit tests exist |
+| R2 | Cross-cutting (11 sites) | 3 / 5 / 10 | 5.5 / 1.17 | `[inferred]`[^feas] | Shared DTO + cache key bump |
+| R3 | New component (2 sites) | 2 / 3 / 5 | 3.2 / 0.50 | `[unverified]` | Gated on reporting schema access |
+| **Total** | **Independent RSS** | Raw 6 / 10 / 18 | **10.7 ± 2.0d** | | Independent tasks combined via PERT/RSS |
 
-<Two sentences. What drives the spread, and what would narrow it.>
+## Overheads (Serial vs Parallelizable)
+| Item | Elapsed | Serial / Parallel | Confidence | Basis |
+|---|---|---|---|---|
+| PR review latency (3 PRs) | 2–5d | Serial | `[confirmed]`[^gh-pr] | Median 2.8d across 20 human PRs (drafts checked) |
+| Schema approval (`DBA-441`) | 2–11d | Parallelizable (if filed W1) | `[inferred]` | Recent DBA queue; serial if delayed |
+| Test data synthesis | 1–3d | Parallelizable | `[confirmed]` | `03c-test-data.md` |
+| CAB + Thu deploy window | 5–10d | Serial (correlated) | `[confirmed]`[^cc] | `08b-change-control.md` (10d cutoff) |
+| One rework round | 1–3d | Serial | `[inferred]` | Standard enterprise baseline |
 
-## By requirement
+## Effort vs elapsed reconciliation
+- **Effort:** 8–14 person-days (PERT/RSS across R1–R3 + test/rework effort).
+- **Elapsed:** 16–31 working days (serial review + rework + correlated CAB/window gates; assumes DBA + test-data prep start in Week 1).
 
-| Req | Shape | Effort (O/L/P) | Notes |
+## Falsifiable assumptions & exclusions
+| # | Assumption | If false | Elapsed delta |
 |---|---|---|---|
-| R1 | extend existing | 1 / 2 / 3 | Well understood |
-| R2 | cross-cutting, 11 sites | 3 / 5 / 10 | Contract change → consumer coordination |
-| R3 | new component | 2 / 3 / 5 | Blocked on data availability — see assumptions |
+| 1 | DBA schema review clears in <= 5 biz days | Observed up to 11d | +6d elapsed if serial |
+| 2 | `team:checkout` accepts optional field without v2 coord | Strict parser | +10d + parent/child CAB |
+- **Not included:** Ongoing prod support, end-user training (`adoption-plan`), post-watch flag cleanup.
 
-**Coding subtotal:** 6 / 10 / 18 person-days
-
-## Overheads
-
-| Item | Elapsed | Basis |
-|---|---|---|
-| Review latency | 2–5 d | Observed median 3d on this repo |
-| Schema approval | 2–11 d | Recent DBA tickets |
-| Test data | 1–3 d | No masking pipeline — see `03c-test-data.md` |
-| Release window | 0–7 d | Thursdays only |
-| One rework round | 1–3 d | Assumed |
-
-## Effort vs elapsed
-- **Effort:** 6–18 person-days
-- **Elapsed:** 12–40 working days
-- **Why they differ:** approval and review latency dominate; most of the calendar is waiting.
-
-## Assumptions
-| # | Assumption | If false | Impact |
+## Actions to narrow the range
+| # | Action | Narrows spread by | Cost |
 |---|---|---|---|
-| 1 | Schema approval < 5d | Observed up to 11d | +6d elapsed |
-| 2 | Team D confirms contract compatibility | Silent since 03-12 | +5d or a redesign |
+| 1 | Confirm `team:checkout` parser strictness | Cuts R2 elapsed spread by ~8d | 1 message / 30m check |
+| 2 | Grant RO access to `finops-batch` (`00b-access.md`) | Cuts R3 effort from ±2d to ±0.5d | 1 access ticket |
 
-## Not included
-<Explicitly out: production support, documentation beyond the workspace, training, post-release monitoring beyond the watch window.>
+## Gaps and unknowns
+- Long-lived draft PR duration could not be separated from review wait in 3 of 20 sampled PRs (`[inferred]`).
 
-## To increase confidence
-| # | What | Would narrow | Cost |
-|---|---|---|---|
-| 1 | Read access to reporting schema | R3 from ±3d to ±1d | 1 access request |
-| 2 | 2h spike on the recon job | R2 from ±5d to ±2d | 2 hours |
-```
+## Related concepts
+- [Feasibility probe](./04-feasibility.md)
+- [Delivery plan](./05-delivery-plan.md)
+- [Change control](./08b-change-control.md)
+````
 
 ## Common traps
 
-**Estimating without feasibility.** A guess wearing a number, and it will be quoted back to you.
-
-**Estimating coding, being held to delivery.** The overheads are a third to a half of elapsed time.
-
-**A single number.** Read as a commitment however you frame it.
-
-**Conflating effort and elapsed.** The stakeholder means elapsed; you mean effort. Say both.
-
-**Narrowing the range by optimism.** Resolve an unknown or keep the range.
-
-**Assumptions that fail silently.** Write them as falsifiable conditions with a stated impact.
-
-**No re-estimate when facts change.** The late slip damages trust far more than the slip.
-
-**Padding instead of stating uncertainty.** A padded point estimate loses the information a range carries, and someone will eventually notice the padding.
-
-**Estimating in the room.** Say what you know — the shape — and come back with a number. A figure produced under social pressure becomes the commitment.
+- **Estimating before `feasibility-probe`** or **giving a single point number in the room**.
+- **Fabricating PR review latency from `git log --merges`** or failing to filter bots/drafts in `gh pr list`.
+- **Adding parallelizable overheads serially** or summing raw worst-cases without separating independent vs correlated risks.

@@ -13,6 +13,9 @@
 | [Production rescue](production-rescue.md) | integration | Users report delayed order confirmations during a release. |
 | [Migration and modernization](migration.md) | integration | A service must move stores within a short change window. |
 | [Adoption and business outcomes](adoption.md) | core | A deployed tool passes technical checks while operators continue using a spreadsheet. |
+| [Customer VPC and air-gapped deployment](vpc-deployment.md) | integration | A product or AI service must deploy inside a customer VPC with private egress, SSO and InfoSec review. |
+| [Customer pilot to production expansion](pilot-to-production.md) | engagement | A customer agrees to a bounded 30- to 90-day pilot with clear exit criteria before funding production hardening. |
+| [Post-incident review and hardening](post-incident-hardening.md) | integration | A customer-facing outage is mitigated and needs a blameless postmortem, redacted RFO and owned preventive fixes. |
 | [Engagement closure](engagement-closure.md) | core | Delivery is ending and another engineer will own the service. |
 
 ## How to work through a playbook

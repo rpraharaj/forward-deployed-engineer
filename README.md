@@ -2,13 +2,14 @@
 
 **[Start here](START-HERE.md)** · [Practice offline](examples/README.md) · [Start a customer engagement](playbooks/new-engagement.md) · [Find a skill](docs/skill-selector.md) · [Set up an agent](docs/agent-setup.md)
 
-A forward deployed engineer (FDE) works with customers to understand a problem, deliver a change and measure its effect. This toolkit provides 65 agent skills across eight packs and ten [engagement playbooks](playbooks/README.md).
+A forward deployed engineer (FDE) works with customers to understand a problem, deliver a change and measure its effect. This toolkit provides 75 agent skills across eight packs and thirteen [engagement playbooks](playbooks/README.md), outputting rich **Open Knowledge Format (OKF) v0.3** workspace bundles.
 
 **New to the role?** Investigate a [billing application](examples/billing-refunds/README.md) whose existing test passes. Trace a refund, prepare a recommendation for the delivery lead and compare it with a worked example. No customer access, paid API or agent account is needed.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Skills](https://img.shields.io/badge/skills-65-blue)
+![Skills](https://img.shields.io/badge/skills-75-blue)
 ![Packs](https://img.shields.io/badge/packs-8-blue)
+![Format](https://img.shields.io/badge/format-OKF_v0.3-green)
 
 ## Quick start
 
@@ -60,44 +61,46 @@ Install core for the general delivery lifecycle and add the packs relevant to th
 
 | Pack | Skills | Supports |
 |---|---:|---|
-| [fde-core](fde-core/skills) | 34 | Orientation, discovery, requirements, comprehension, design, safe changes, verification, release, outcomes, adoption, and handover |
-| [fde-data](fde-data/skills) | 5 | Data readiness, business semantics, archaeology, pipelines and database changes |
-| [fde-migration](fde-migration/skills) | 4 | Dependency upgrades, refactoring seams, cutover, and decommissioning |
-| [fde-platform](fde-platform/skills) | 3 | Enterprise integration, contracts, and vendor platforms |
-| [fde-operate](fde-operate/skills) | 3 | CI diagnosis, observability, and post-deployment watch |
+| [fde-core](fde-core/skills) | 35 | Orientation, discovery, requirements, comprehension, pre-build security architecture, design, safe changes, verification, release, outcomes, adoption, and handover |
+| [fde-data](fde-data/skills) | 7 | Data readiness, business semantics, archaeology, pipelines, database changes, formal reconciliation, and historical migration |
+| [fde-migration](fde-migration/skills) | 5 | Dependency upgrades, refactoring seams, cutover, decommissioning, and legacy business-rule extraction |
+| [fde-platform](fde-platform/skills) | 5 | Customer VPC/environment audit, SSO/SCIM/RBAC identity integration, enterprise integration, contracts, and vendor platforms |
+| [fde-operate](fde-operate/skills) | 4 | CI/CD forensics, observability, post-deployment watch, and blameless postmortems / customer RFOs |
 | [fde-product](fde-product/skills) | 4 | Product feedback, reusable patterns, customization boundaries and repeat deployments |
-| [fde-ai](fde-ai/skills) | 8 | AI workflow design, retrieval, prompts, agents, human review, evaluation, action controls and failure analysis |
-| [fde-engage](fde-engage/skills) | 4 | Workshops, executable prototypes, customer demos and production transition |
+| [fde-ai](fde-ai/skills) | 10 | AI workflow design, economics/latency, retrieval, prompts, agents, human review, evaluation, action controls, red-teaming/guardrails, and failure analysis |
+| [fde-engage](fde-engage/skills) | 5 | Workshops, executable prototypes, customer demos, pilot design/graduation, and production transition |
 
 Browse the [full skill catalog and engagement workflows](USAGE.md). A small, clear engineering task does not need every stage below.
 
 | FDE responsibility | Representative skills | Example artifact |
 |---|---|---|
 | Understand the customer problem | `workflow-discovery`, `use-case-selection` | Workflow map and opportunity comparison |
-| Learn an unfamiliar system | `context-strategy`, `repo-recon`, `trace-the-flow` | System map and working guide |
-| Scope and design the work | `requirements-to-spec`, `feasibility-probe`, `solution-design` | Acceptance criteria, feasibility evidence, ADR |
-| Implement and integrate safely | `safe-change`, `integration-adapter`, `db-change-management` | Change evidence and migration plan |
-| Verify and release | `verification-plan`, `release-readiness`, `deploy-runbook` | Verification record and rollback procedure |
-| Evaluate AI behavior | `ai-evaluation`, `agent-action-safety` | Task-quality gates and executor-effect evidence |
-| Support sustained use | `adoption-plan`, `outcome-measurement`, `handover-pack` | Pilot, outcome readout, and continuation brief |
+| Learn an unfamiliar system & environment | `context-strategy`, `repo-recon`, `customer-environment-audit`, `trace-the-flow` | System map, topology audit, and working guide |
+| Scope, secure and design the work | `requirements-to-spec`, `security-architecture-review`, `feasibility-probe`, `solution-design` | Acceptance criteria, ARB threat pack, feasibility evidence, ADR |
+| Implement and integrate safely | `safe-change`, `auth-and-identity-integration`, `integration-adapter`, `db-change-management` | Change evidence, identity ADR, and migration plan |
+| Verify, reconcile and release | `verification-plan`, `data-reconciliation`, `release-readiness`, `deploy-runbook` | Verification record, audit tie-out, and rollback procedure |
+| Evaluate & secure AI behavior | `ai-economics-and-latency`, `ai-evaluation`, `agent-action-safety`, `ai-red-teaming-and-guardrails` | Cost/latency model, quality gates, and guardrail/executor evidence |
+| Support sustained use | `pilot-design-and-graduation`, `adoption-plan`, `outcome-measurement`, `post-incident-review`, `handover-pack` | Pilot charter, outcome readout, postmortem/RFO, and handover |
 
 ## Choose an assignment
 
 | Start with | Your first deliverable |
 |---|---|
 | [Customer discovery](playbooks/new-engagement.md) | Agreed scope and access questions |
+| [Customer VPC deployment](playbooks/vpc-deployment.md) | Environment topology, ARB threat pack and SSO/SCIM plan |
 | [A working demo](playbooks/rapid-prototype.md) | A reproducible slice and a pilot decision |
-| [AI workflow](playbooks/ai-solution-delivery.md) | Evaluation criteria and cases for human review |
-| [Enterprise integration](playbooks/enterprise-integration.md) | Contract and retry behavior |
+| [Pilot to production](playbooks/pilot-to-production.md) | Bounded pilot charter, graduation gates and hardening plan |
+| [AI workflow](playbooks/ai-solution-delivery.md) | Evaluation criteria, guardrails and cases for human review |
+| [Enterprise integration](playbooks/enterprise-integration.md) | Contract, retry behavior and reconciliation |
 | [Low adoption](playbooks/adoption.md) | Workflow gaps and an outcome baseline |
-| [All ten playbooks](playbooks/README.md) | Human decisions, agent requests and stop conditions |
+| [All thirteen playbooks](playbooks/README.md) | Human decisions, agent requests and stop conditions |
 
-The [complete usage guide](USAGE.md#workflows-by-engagement-type) covers 17 engagement types. The [15 most recent skills](USAGE.md#wave-6) are experimental. For a hands-on trial use the [support assistant](examples/ai-support-assistant/README.md) or [order synchronization](examples/enterprise-integration/README.md) exercises.
+The [complete usage guide](USAGE.md#workflows-by-engagement-type) covers 17 engagement types. For a hands-on trial use the [support assistant](examples/ai-support-assistant/README.md) or [order synchronization](examples/enterprise-integration/README.md) exercises.
 
 ## How the skills work
 
-- **Artifacts survive the conversation.** Skills write to a resolved engagement workspace: `.fde/` by default, an explicit `FDE_WORKSPACE`, or another location recorded in the charter. They preserve prior evidence when updating it.
-- **Claims carry evidence.** Cite source locations or command results and label `[confirmed]`, `[inferred]`, and `[unverified]`. An empty search is a coverage limit, not proof of absence.
+- **Rich OKF v0.3 artifacts survive the conversation.** Skills write to a resolved engagement workspace (`.fde/` by default, `FDE_WORKSPACE`, or a non-dot bundle path like `docs/fde/` recorded in the charter) using **OKF v0.3 YAML frontmatter** (`type`, `sources`, `generated`, `verified`, `status`, `superseded_by`, `stale_after`, `x-fde-*`), structured tables, Mermaid diagrams, and `index.md`/`log.md` progressive disclosure. Validate and refresh bundles with `python3 scripts/fde-okf.py validate <workspace>` and `index <workspace> --write`.
+- **Claims carry evidence.** Cite source locations or command results (`[^id]` footnotes) and label `[confirmed]`, `[inferred]`, and `[unverified]`. An empty search is a coverage limit, not proof of absence.
 - **Context is portable.** Preserve the team's existing working guide, such as `AGENTS.md`, `CLAUDE.md`, or another designated file. When none exists, use `<workspace>/repo-guide.md`. Record and read the guide explicitly; automatic loading is host-specific.
 - **Tools are capabilities, not prerequisites to invent.** Use local files, Git, and a shell where the task needs them. Network integrations, subagents, and built-in review commands are optional. Skills do not grant new permissions or replace organizational controls.
 

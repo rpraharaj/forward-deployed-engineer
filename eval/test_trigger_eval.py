@@ -125,7 +125,7 @@ class OutputTests(unittest.TestCase):
         self.assertEqual(len(files), 1)
         rows = json.loads(files[0].read_text())
         self.assertEqual(rows[0]["verdict"], "error")
-        self.assertEqual(rows[0]["run"]["planned"], 120)
+        self.assertEqual(rows[0]["run"]["planned"], 143)
         self.assertIn("started_utc", rows[0]["run"])
 
     def test_existing_output_rejected_before_judge(self):

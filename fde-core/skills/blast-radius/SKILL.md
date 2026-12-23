@@ -1,6 +1,6 @@
 ---
 name: blast-radius
-description: Map everything a proposed change could break before making it - direct callers, cross-repository consumers, published contracts, event subscribers, feature flags, shared database objects, and config coupling - ending with a risk rating and the specific things to verify. Use before any non-trivial change, when asked "what breaks if we touch this", before modifying anything shared or published, or before a schema change. Do not use for a release go/no-go - that is release-readiness; this skill supplies the consumer list.
+description: "Produce a six-ring blast-radius analysis covering direct callers, type/serialization ripples, published contracts, cross-repo consumers, shared data/cache skew, and operational coupling, ending with a risk rating and concrete verification list. Use before non-trivial or shared-code changes, schema edits, or when asked 'what breaks if we touch this'. Not for tracing how a flow works (trace-the-flow) or final release go/no-go decisions (release-readiness)."
 ---
 
 # Blast radius
@@ -9,191 +9,171 @@ Establishing what a change can break, before it breaks it.
 
 ## Why this exists
 
-The changes that cause incidents are almost never the ones that looked dangerous. They're the one-line additions to a shared DTO, the extra field in a response, the "obviously safe" nullable column. They cause incidents because the danger wasn't in the change — it was in the twenty-three things that depended on the thing being changed, and nobody enumerated them.
+Incidents rarely come from changes that looked dangerous. They come from one-line additions to a shared DTO, an extra response field, or an "obviously safe" nullable column whose twenty-three downstream consumers nobody enumerated. An FDE lacks five years of tribal flinch-instinct; systematic enumeration is the substitute, and produces a checkable consumer list for `verification-plan` and `release-readiness`.
 
-An FDE is unusually exposed here. An engineer who has worked on a system for five years carries an approximate blast radius in their head and will flinch at the right moments. You have no such instinct, and you cannot acquire one in time. Enumeration is the substitute, and done properly it is *better* than instinct — it produces a list somebody else can check.
+## When this applies / when it doesn't
 
-## When this applies
-
-- Before any change beyond a genuinely local one
-- Modifying anything shared, published, or widely called
-- Any schema change
-- "What breaks if we touch this?"
-- Feeding `release-readiness` — this skill is the consumer list, not the go/no-go
-
-## When it doesn't
-
-- Genuinely local change: private method, one caller, well covered by tests
-- Net-new code nothing calls yet
-- You need to know how something works rather than what depends on it — that's `trace-the-flow`
+**Applies:** Any non-local change; modifying shared libraries, published contracts, or schemas; "what breaks if we touch this?"; supplying the consumer list for `release-readiness`.
+**Does not apply:** Private method with one caller and solid tests; net-new unreferenced code; understanding how a path executes (`trace-the-flow`).
+**Fast-path / Timeboxed mode (30 min):** For urgent or narrow changes, run Ring 1 (`git grep -l`), Ring 3 contract check, and Ring 5 schema/cache-skew check; explicitly mark unchecked outer rings (4, 6) `[unverified]` — unknown consumers still force a **Critical** rating.
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and `../_shared/okf-conventions.md`. Detect active languages and manifests via `../_shared/stack-detection.md`.
 
 - `<workspace>/02-system-map.md` — integration surface and module boundaries
-- `<workspace>/04-feasibility.md` — the change sites you're assessing
-- A trace helps where the change is on a request path, but isn't required
+- `<workspace>/04-feasibility.md` — target change sites
 
 ## Procedure
 
-Work outward. Each ring is harder to see than the last, and the outer rings are where incidents come from.
+Work outward ring by ring; outer rings are where incidents hide.
 
-### Ring 1 — Direct callers, in this repository
+### Ring 1 — Direct callers (in-repo)
+
+Count before reading (see `context-strategy`), using `git grep` to avoid scanning `.git`, `node_modules`, or build outputs:
 
 ```bash
-# Count before reading — see context-strategy
-grep -rl "<SymbolName>" --include="*.<ext>" . | wc -l
-grep -rn "<SymbolName>" --include="*.<ext>" . | head -40
+git grep -l "<SymbolName>" -- "*.<ext>" | wc -l
+git grep -n "<SymbolName>" -- "*.<ext>" | head -40
 ```
 
-Where the count is large, that is itself the finding: a symbol with sixty callers is not a local change regardless of how small the diff is. **Stop reading ring-1 hits after about forty.** Record the count, sample the rest, and move out — rings 3–6 are where incidents come from.
+Stop reading Ring 1 hits after ~40; record the count, sample the rest, and move outward. **Grep is necessary and not sufficient:** it misses reflection, DI, dynamic dispatch, and string-built SQL. Where those exist — see `../trace-the-flow/references/following-indirection.md` — tag "no other callers" `[inferred]` and state what grep could not see.
 
-**Grep is necessary and not sufficient.** It cannot see dynamic dispatch, reflection, config-driven wiring, or string-built queries. Where the codebase uses those — see `../trace-the-flow/references/following-indirection.md` — any "nothing else calls this" conclusion is `[inferred]`, and must be labelled that way. Say what you searched and what the search can't see.
+### Ring 2 — Interface, type, and serialization ripple
 
-### Ring 2 — Interface and type ripple
-
-Changing a shared type propagates further than changing a method. Follow the type through DTOs, mappers, serializers, interfaces it implements, and the tests that construct it.
-
-Look specifically for **serialization surfaces**. A field added to a type that gets serialized may appear in an API response, a cached value, a persisted document, an event payload, or a log — several of which have consumers you don't control.
+Follow changed types through DTOs, mappers, serializers, interfaces, and test builders. Pay special attention to **serialization surfaces**: a field added to a serialized type leaks into HTTP responses, Redis/Memcached entries, persisted JSON documents, event payloads, and structured logs.
 
 ### Ring 3 — Published contracts
 
-The most commonly missed ring, and the most expensive.
+Locate every schema or contract file with a pruned search:
 
 ```bash
-find . -name "*.proto" -o -name "openapi*.y*ml" -o -name "swagger*.json" -o -name "*.wsdl" -o -name "*.avsc" -o -name "*.graphql" | head -20
+find . \( -name .git -o -name node_modules -o -name vendor -o -name .venv -o -name target -o -name dist -o -name build \) -prune -o \
+  -type f \( -name "*.proto" -o -name "openapi*.y*ml" -o -name "swagger*.json" -o -name "*asyncapi*.y*ml" \
+  -o -name "*.avsc" -o -name "*schema*.json" -o -name "*.thrift" -o -name "*.graphql" -o -name "*.wsdl" \) -print | head -30
 ```
 
-For each contract the change touches, establish:
+Check consumers (internal, external partners, unforceable mobile clients), versioning strategy, and wire compatibility:
 
-- **Who consumes it** — other services, other teams, external partners, mobile clients you cannot force to upgrade
-- **Is the change compatible** — additive optional fields usually are; removals, renames, type changes, and required additions are not
-- **Is there a version strategy** already in place, and does this change need a new version
-- **Can consumers be coordinated**, or must this be backward-compatible indefinitely
-
-Mobile and external partners deserve separate thought. You cannot deploy a fix to an app on someone's phone, and "backward compatible for two years" is a materially different design constraint from "compatible until Tuesday."
+| Contract format | Usually safe | Frequently breaking |
+|---|---|---|
+| **OpenAPI / JSON** | Optional response field (if parsers ignore unknowns) | Renaming/removing fields; new required request field; strict `additionalProperties: false` |
+| **Protobuf / Thrift** | New optional field with unused tag number | Reusing/changing tag numbers; changing scalar type; changing `optional`/`repeated` |
+| **Avro / JSON Schema** | New field *with default* (backward/forward rules checked) | Missing default; narrowing union/enum; changing field order for positional readers |
+| **GraphQL** | Nullable output field; optional input arg with default | Non-null output -> nullable; adding required arg; removing enum value |
 
 ### Ring 4 — Cross-repository consumers
 
-The ring an FDE is worst equipped to see, because you may not have the other repositories.
+Cheapest checks first: org-wide code search -> service catalogue / dependency graph -> artifact registry downstream dependents -> local package cache -> ask owners from `02b-ownership.md` or `knowledge-interview`. If you cannot check Ring 4, **say `not checked` `[unverified]` prominently** — never write "no cross-repo consumers found" when you could not look.
 
-Approaches, cheapest first:
+### Ring 5 — Shared data, caches, and rolling-deploy skew
 
-- Search an org-wide code search if one exists
-- Check the service catalogue or dependency graph, if the organization maintains one
-- If this repo publishes a library, find who depends on that artifact — the registry may report downstream usage
-- Grep the local package cache for consumers you have on disk
-- Ask. `ownership-map` tells you whom, and this is a good use of a `knowledge-interview` slot
-
-Where you cannot establish this ring, **say so explicitly and prominently**. "No cross-repo consumers found" and "I could not check for cross-repo consumers" are completely different statements, and conflating them is how contract breaks reach production.
-
-### Ring 5 — Data and shared state
-
-Database objects are frequently shared with systems nobody remembers.
-
-- Is the table, view, or column read by anything other than this application — a report, an ETL job, a warehouse sync, a partner extract, an ops query?
-- Are there triggers, materialized views, or downstream replicas?
-- Does anything parse the data positionally, or by column order?
-- Is the table large enough that a migration takes a lock that matters? See `db-change-management` *(fde-data)*.
-
-Reporting and analytics consumers are the classic blind spot: they read the production schema directly, they're owned by a different team, and they discover breakage a day later in a dashboard.
+- **Shared DB objects:** Reports, ETL/warehouse syncs, partner extracts, triggers, materialized views, positional CSV/SQL parsers. Large-table locks belong in `db-change-management` *(fde-data; if unavailable, tag lock risk `[unverified]`)*.
+- **Rolling-deploy skew & shared cache deserialization:** During a rolling deploy or rollback, version `N` and version `N+1` run concurrently against the **same DB rows, queues, and Redis/Memcached keys**. Check whether old pods crash deserializing new payloads (strict JSON/Java serialization, changed enum, new cache key version needed) or whether new pods misread old in-flight messages.
 
 ### Ring 6 — Behavioral and operational coupling
 
-Not everything that breaks is a compile error.
+Check latency/ordering assumptions, message/row volume amplification, retry idempotency, untested feature-flag combinations, alert/dashboard queries tied to log/metric field names, and out-of-band environment config.
 
-- **Timing** — does anything depend on how long this takes, or on ordering?
-- **Volume** — does the change alter how many rows, calls, or messages are produced?
-- **Idempotency** — if retried, does the new behavior stay safe?
-- **Feature flags** — does this interact with an existing flag, and is any combination untested?
-- **Monitoring** — do alerts or dashboards depend on a log line or metric this changes? Renaming a log field silently breaks alerting, and nobody finds out until the alert fails to fire.
-- **Config** — is there configuration that must change in lockstep, in environments you can't reach?
+### 7. Rate risk, list verifications, and stop
 
-### 7. Rate the risk and name the verification
-
-Combine **reach** (how many things are affected) with **detectability** (how fast you'd know) with **reversibility** (how easily undone).
-
-| Rating | Means |
+| Rating | Criteria |
 |---|---|
-| **Low** | Local, well covered, quickly reversible |
-| **Medium** | Multiple internal consumers, all identified and testable |
-| **High** | Published contract, cross-team consumers, or shared data |
-| **Critical** | External or uncoordinatable consumers, irreversible data change, or unidentified consumers |
+| **Low** | Local, well covered, quickly reversible, zero unknown consumers |
+| **Medium** | Multiple internal consumers, all identified, testable, skew-safe |
+| **High** | Published contract, cross-team consumers, shared DB/cache skew risk |
+| **Critical** | External/uncoordinatable consumers, irreversible data change, or **unidentified consumers** |
 
-**Unknown consumers means Critical, not Low.** Absence of evidence is not evidence of absence, and this is the single most important judgment in the skill.
+**Unknown consumers = Critical, never Low.** List the exact verification required for each ring (feeds `verification-plan` and `release-readiness`).
 
-Then — the part that makes the artifact actionable — list the **specific things to verify** for each ring. That list flows directly into `verification-plan` and `release-readiness`.
-
-**Stop** when every ring has a row, including `not checked` / `[unverified]`, and the verification list is written. Unknown consumers stay Critical. See `db-change-management` *(fde-data)* for ring 5 lock behavior if that pack is installed.
+**Stop** when all 6 rings have a status (including explicit `not checked` / `[unverified]`), the risk rating is justified, rolling-deploy/cache skew is assessed, and the ring-by-ring verification list is recorded.
 
 ## Output template
 
 Write to `<workspace>/06-blast-radius-<change>.md`:
 
-```markdown
+````markdown
+---
+type: Blast Radius
+title: Blast radius — <change>
+description: Six-ring impact analysis, rolling-deploy skew check, risk rating, and verification list for <change>.
+tags: [blast-radius, risk, contracts]
+status: draft
+generated:
+  by: fde-skills/blast-radius
+  at: "<YYYY-MM-DDTHH:MM:SSZ>"
+sources:
+  - id: sysmap
+    resource: ./02-system-map.md
+    title: System map
+  - id: feas
+    resource: ./04-feasibility.md
+    title: Feasibility probe
+  - id: grep-r1
+    resource: "git grep -l RefundResponse -- '*.java' (12 files)"
+    title: Ring 1 caller scan
+x-fde-engagement: <engagement-slug>
+x-fde-source-revision: <repo>@<short-SHA>
+x-fde-confidence: "Rings 1-3, 5-6 confirmed in-repo; Ring 4 cross-repo consumers unverified (no org search access)"
+x-fde-owner: "team:payments-eng"
+x-fde-skill: blast-radius
+---
+
 # Blast radius — <change>
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** draft
-**Source revision:** <repo>@<short SHA>
-**Confidence:** <which rings you could actually check>
+## Executive verdict
+Rating: **Critical** `[confirmed]`[^feas]. Adding `currency` to `RefundResponse` and `refunds` is additive in-repo, but Ring 4 cross-repo consumers are `[unverified]` and the nightly warehouse sync reads `refunds` directly `[confirmed]`[^sysmap]. Rating drops to **High** once org code search and FinOps schema tolerance are verified.
 
-## The change
-<What is changing, precisely. File and symbol level.>
+## Impact map
 
-## Rating: **<Low | Medium | High | Critical>**
-<One paragraph: what drives the rating, and what would lower it.>
+```mermaid
+flowchart LR
+  C["Change: RefundService + RefundResponse"] --> R1["Ring 1: 12 in-repo callers (confirmed)"]
+  C --> R2["Ring 2: 4 DTOs, Redis cache key v1 (confirmed)"]
+  R2 --> R3["Ring 3: openapi.yml v2 (confirmed)"]
+  R3 --> R4["Ring 4: Cross-repo consumers (UNVERIFIED)"]
+  C --> R5["Ring 5: refunds table 40M rows + warehouse sync (confirmed)"]
+  C --> R6["Ring 6: refund.processed metric + rolling skew (confirmed)"]
+```
 
-## Rings
-
-| Ring | Found | Confidence | Notes |
+## Ring summary
+| Ring | Finding | Confidence | Evidence / Notes |
 |---|---|---|---|
-| 1 Direct callers | 12 in-repo | confirmed | `grep -rl` → 12 files |
-| 2 Type ripple | 4 DTOs, 2 mappers | confirmed | |
-| 3 Published contracts | `openapi.yml` — `RefundResponse` | confirmed | Additive optional field |
-| 4 Cross-repo consumers | **not checked** | **unverified** | No org code search; access requested |
-| 5 Data | `refunds` table, 40M rows | confirmed | Also read by nightly warehouse sync |
-| 6 Operational | metric `refund.processed` unchanged | confirmed | |
+| 1 Direct callers | 12 in-repo files | `[confirmed]`[^grep-r1] | Dynamic DI handlers not caught by grep `[inferred]` |
+| 2 Type & serialization | 4 DTOs, 2 mappers, Redis `refund:{id}` | `[confirmed]` | Bump cache prefix to `refund:v2:{id}` to prevent N/N+1 skew |
+| 3 Published contracts | `api/openapi.yml` (`RefundResponse`) | `[confirmed]` | Optional field; verify consumers do not enforce `additionalProperties: false` |
+| 4 Cross-repo consumers | **Not checked** | `[unverified]` | Org code search pending (`00b-access.md`) |
+| 5 Shared data & skew | `refunds` (40M rows); nightly ETL | `[confirmed]`[^sysmap] | Nullable column additive; verify ETL is non-positional |
+| 6 Operational & flags | Metric `refund.processed` unchanged | `[confirmed]` | Flag `refund-currency` defaults OFF; rolling deploy safe once cache key bumped |
 
 ## Consumers
 | Consumer | Type | Owner | Impact | Coordinated? |
 |---|---|---|---|---|
-| `billing-web` | internal service | Team B | Additive, no action | notified 03-12 |
-| Partner extract | external | Data team | Reads `refunds` directly | **not yet contacted** |
+| `billing-web` | Internal service | Checkout Team (`team:checkout`) | Additive optional field | Notified 2026-03-12 |
+| Nightly warehouse sync | Shared DB reader | FinOps Data (`team:finops-data`) | Reads `refunds` directly | **Not yet contacted** |
 
-## What must be verified
-| # | Ring | Verification | How |
+## Required verifications
+| # | Ring | Verification | Method |
 |---|---|---|---|
-| 1 | 1 | 12 callers compile and pass | full suite |
-| 2 | 3 | Contract change is additive | schema diff against published spec |
-| 3 | 5 | Warehouse sync tolerates the new column | ask data team / test in staging |
-
-## Unknowns
-| # | Unknown | Why it matters | To resolve |
-|---|---|---|---|
-| 1 | Cross-repo consumers of `RefundResponse` | Could break an unknown service | Org code search — needs access |
+| 1 | 1-2 | 12 callers + N/N+1 Redis cache deserialization pass | Full test suite + mixed-version serialization test |
+| 2 | 3 | Contract diff is backward-compatible | OpenAPI diff + strict-parser check |
+| 3 | 4-5 | Enumerate external consumers; confirm ETL tolerates new column | Org code search + staging ETL dry-run |
 
 ## Mitigations
-<Feature flag, versioning, staged rollout, backward-compatible shim, advance notice to consumers.>
-```
+- Gate behavior behind `refund-currency` (default OFF); bump Redis cache key namespace (`v2`) before rollout.
+
+## Gaps and unknowns
+- Cross-repo consumers of `RefundResponse` are `[unverified]` — owner: Platform Lead (`team:platform`) to grant org search.
+- Whether `refunds` migration takes an `ACCESS EXCLUSIVE` lock on 40M rows is `[unverified]` — verify via `db-change-management`.
+
+## Related concepts
+- [System map](./02-system-map.md)
+- [Feasibility probe](./04-feasibility.md)
+- [Verification plan](./07-verification.md)
+````
 
 ## Common traps
 
-**Treating grep as complete.** It cannot see reflection, DI, config wiring, or string-built SQL. Label the conclusion `[inferred]` and say what you couldn't search.
-
-**"No consumers found" when you mean "I couldn't look."** The most dangerous sentence in the artifact.
-
-**Rating unknown-consumer changes as Low.** Unknown reach is Critical until established.
-
-**Stopping at ring 1.** Direct callers are the easy ring and rarely where incidents come from.
-
-**Forgetting the analytics and reporting consumers.** They read production schemas directly, they're owned elsewhere, and they break silently.
-
-**Ignoring operational coupling.** Renaming a log field breaks alerting invisibly, and you find out when the alert doesn't fire.
-
-**Assuming additive is always safe.** It usually is — but not against positional parsers, strict schema validators, or consumers that reject unknown fields.
-
-**Producing a rating without a verification list.** The rating informs a decision; the list is what someone actually does.
+- **Writing "no consumers found" when you mean "not checked"** — always mark unchecked Ring 4 `[unverified]` and Critical.
+- **Ignoring N/N+1 rolling-deploy and shared cache deserialization skew** — a single poisoned Redis entry can crash-loop old pods during rollback.
+- **Assuming additive is always safe** against positional CSV/SQL parsers, strict JSON validators, or Avro schemas without defaults.

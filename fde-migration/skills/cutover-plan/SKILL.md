@@ -1,203 +1,142 @@
 ---
 name: cutover-plan
-description: Plan the moment two systems swap - data migration and backfill, dual-run and reconciliation, the consistency window, traffic shifting, the point of no return, and what abort means at each stage. Use for any migration or replatform where data moves and both systems briefly coexist, when a legacy system is being replaced, or when a go-live has a defined switchover moment. The hardest artifact in the portfolio, because unlike a deploy the thing being changed is state, and state does not roll back cleanly.
+description: "Plan and rehearse a stateful system switchover covering DNS TTL pre-lowering, queue and cron freeze, DB sequence collision guards, consistency window, point of no return, reverse-CDC vs fix-forward, and T-minus roles. Use when replacing a legacy system or swapping platforms at go-live. Not for ordinary deploys (deploy-runbook), live DDL (db-change-management), retiring idle systems (decommission-plan), or bulk cleansing (historical-data-migration)."
 ---
 
 # Cutover plan
 
-The moment the old thing stops and the new thing starts.
+Swapping two live stateful systems safely — and knowing the exact minute rollback stops being cheap.
 
 ## Why this exists
 
-A deploy changes code. A cutover changes **state**, and state does not roll back cleanly. Once the new system has accepted a transaction the old one never saw, "just switch back" stops being a plan and becomes a data reconciliation project.
+A code deploy changes binaries; a cutover changes **state**, and state does not roll back cleanly. Once the new system accepts a write the old system never saw, "just switch back" stops being a rollback and becomes an emergency data-reconciliation project. Most failed cutovers are not failures of the new application — they are unscripted seams in the twenty minutes around switchover: stale DNS caches still routing to the old host, a forgotten cron job writing after the API freeze, colliding auto-increment IDs, or an untested promise of rollback after the point of no return.
 
-That asymmetry is why cutovers deserve a bigger artifact than deploys. The questions that decide whether one succeeds are almost entirely about the seam: what happens to records written during the switch, how you know the two systems agree, and precisely when you lose the ability to go back.
+## When this applies / when it doesn't
 
-Most failed cutovers were not failures of the new system. They were failures to plan the twenty minutes in the middle.
-
-## When this applies
-
-- Migration or replatform where data moves
-- A legacy system being replaced
-- Any go-live with a defined switchover moment
-- Two systems that will briefly coexist
-
-## When it doesn't
-
-- Ordinary deploys, even risky ones — that's `deploy-runbook`
-- Code-only changes with no data movement
-- Decommissioning something with no replacement — that's `decommission-plan`
+- **Applies:** Replatform or legacy-system replacement where stateful data moves and two systems briefly coexist; phased tenant/region go-lives; parallel-run switchovers with a defined cutover window.
+- **Doesn't apply:** Standard application deployments (`deploy-runbook` if `fde-core` is installed); live schema alterations on one database (`db-change-management` if `fde-data` is installed); retiring an already-idle system (`decommission-plan`); standalone bulk data cleansing and mock loads (`historical-data-migration` if `fde-data` is installed).
 
 ## Prerequisites
 
-Use `FDE_WORKSPACE` if set. Stop if unavailable. Otherwise check only the repository root's `.fde/` and exact `../<repo-name>-fde/`. If both exist, ask before reading. Verify charter Repository and Location before use and confirm any mismatch. If neither exists, use core `fde-orient` or request an agreed workspace if core is absent; do not create a second workspace. All artifact paths below use that location. Follow core workspace conventions for headers; preserve existing sections when appending.
-
-- `<workspace>/traces/data-model.md` — you must know the eras and shapes before moving data
-- `<workspace>/06-blast-radius-*.md` — every consumer of both systems
-- `<workspace>/07-verification.md` — the new system proven on its own before you plan the swap
-- `db-change-management` where schema changes are involved
+- **Workspace & OKF v0.3 conventions:** Use `FDE_WORKSPACE` if set (stop if unavailable). Otherwise check only `.fde/` at the repo root and exact sibling `../<repo-name>-fde/`; ask if both exist, verify charter Repository/Location, or agree a workspace (via `fde-orient` if `fde-core` is installed). Write valid OKF v0.3 YAML frontmatter (`type: Runbook`, `title`, `description`, `tags`, `status` including `deprecated` + `superseded_by` when replacing, `generated`, `sources`, `x-fde-engagement`, `x-fde-source-revision`, `x-fde-confidence`, `x-fde-owner`, `x-fde-skill`), preserving unknown `x-*` keys and other skills' sections. Tag claims inline with `[confirmed]`/`[inferred]`/`[unverified]` and `[^src]` footnotes; keep credentials and personal emails out of artifacts (use `team:<role>`). Prepare drafts by default; never trigger a live write freeze, DNS switch, or production cutover without explicit authorization from the designated release authority.
+- **Inputs:** `<workspace>/06-blast-radius-*.md` and `<workspace>/07-verification.md` *(if `fde-core` is installed)*. Where `fde-data` is installed, read `<workspace>/traces/data-model-<area>.md` (`data-archaeology`), `<workspace>/data/migration-<name>.md` (`historical-data-migration`), `<workspace>/data/reconciliation-<name>.md` (`data-reconciliation`), and `db-change-management` runbooks; **standalone fallback if `fde-data` is absent:** inspect legacy eras, consumer inventories, rehearsed delta timings, and tie-out checks directly and tag any unmeasured item `[unverified]`.
 
 ## Procedure
 
-### 1. Choose the cutover shape
+### 1. Select cutover shape and isolate parallel-run side effects
 
-The single most consequential decision, and it should be explicit rather than defaulted into:
+Choose explicitly: **Big bang** (hard outage window, small state), **Parallel run** (both run, old authoritative until parity proven), **Phased by segment** (tranches by tenant/region — safest when cleanly partitionable), or **Strangler** (route-by-route via `refactor-seams`). For **Parallel run**, verify shadow writes hit isolated storage and suppress or sandbox all external side effects (payments, emails, webhooks, partner APIs) before routing live traffic.
 
-| Shape | How it works | Use when |
-|---|---|---|
-| **Big bang** | Stop old, migrate, start new | Small data, a real outage window is available, rollback is genuinely feasible |
-| **Parallel run** | Both process everything; old is authoritative until proven | Correctness matters more than speed; you can afford double-writing |
-| **Phased by segment** | Migrate tenants, regions, or product lines in tranches | Data partitions cleanly; blast radius must stay small |
-| **Strangler** | Route by route, over months | Long-lived, low-risk, no single moment |
+### 2. Prepare network, queues, sequences, and caches ahead of `T-0`
 
-**Parallel run requires isolated effects.** Keep the old system authoritative; route shadow writes to separate storage and suppress or sandbox notifications, payments, events, and external mutations. Define which system alone may perform each real-world action, how retries are deduplicated, and how extra load is bounded. Only compare live traffic after verifying those controls; otherwise rehearse with policy-approved inputs in a lower environment. Switch only after reconciliation succeeds for a stated period.
+Eliminate the four classic cutover-seam outages before the window opens:
+- **DNS TTL pre-lowering (48–72h prior):** Lower DNS TTLs from `3600s`/`86400s` down to `60s` at least `2×` the old TTL before cutover so resolvers drain cleanly (restore TTL post-hypercare).
+- **Async queue, Kafka consumer, and cron freeze:** During the consistency window, freezing only the HTTP API is insufficient. Pause cron/Airflow/batch schedulers, drain in-flight SQS/RabbitMQ/Kafka consumers, and disable retry workers so background jobs cannot write into the old database after the final delta begins.
+- **DB sequence & auto-increment ID collision prevention:** Advance target database sequences/identity seeds well past `MAX(migrated_id) + safety_buffer` (or use disjoint odd/even offsets or UUIDv7) so new writes never collide with migrated keys or reverse-sync records.
+- **Cache & session continuity:** Define Redis/CDN invalidation or namespace versioning, and confirm whether user sessions/JWTs survive switchover or require a planned re-authentication notice.
 
-Where data partitions cleanly, phased is the safest real option: the first tranche is a genuine rehearsal with real data and bounded consequences.
+### 3. Define the consistency window and rehearsed final delta
 
-### 2. Plan the data migration as its own operation
+Split data movement into **Bulk Load** (days prior) → **Delta Sync(s)** → **Final Delta** (inside the window). Answer explicitly: **what happens to a transaction submitted during the consistency window?** (API `503 Retry-After`, durable ingress queue + replay, or bounded dual-write). Rehearse the full dress rehearsal on production-sized data — **the measured final-delta duration sets your cutover window**. Route failed migration rows to a typed reject table with an owner; never drop silently.
 
-Rarely a single copy.
+### 4. Name the Point of No Return: reverse-CDC fallback vs honest fix-forward
 
-- **Bulk load** — the historical data, moved ahead of time, days or weeks before cutover
-- **Delta sync** — the changes since the bulk load, repeated and shrinking
-- **Final delta** — the last, smallest sync during the window itself
+Mark the exact step where the new system becomes authoritative. Then evaluate post-switchover recovery **honestly**:
+- **Reverse-CDC fallback:** Only claim post-switchover rollback if live reverse replication (`New -> Old`) with collision-safe keys and lag alerts is **built and rehearsed in Dress Rehearsal**.
+- **Honest fix-forward:** If reverse-CDC does not exist, state explicitly that crossing the Point of No Return commits to **fix-forward** (or destructive restore-from-backup losing post-cutover transactions). Decision-makers act differently when they know the truth.
 
-The rehearsal question that determines everything: **how long does the final delta take?** That duration *is* your cutover window, and it's knowable in advance by rehearsing.
+### 5. Script T-minus countdown, stage abort gates, and war-room roles
 
-Also decide: what happens to data that fails to migrate? A record that won't transform — because it's from an era nobody remembers — must have a defined destination. Silently dropped is the default and the worst answer.
+Assign single-threaded war-room roles (`Cutover Commander`, `Go/No-Go Decider`, `Data/DB Lead`, `App/Infra Lead`, `Comms Lead`) and stage-specific abort triggers with pre-agreed thresholds (`A1` pre-freeze, `A2` pre-PoNR, `A3` post-PoNR recovery/fix-forward) so exhausted operators never improvise at 3am.
 
-### 3. Define the consistency window
+### 6. Schedule hypercare and legacy decommission
 
-The seam. Between the final delta and the new system going live, writes are happening somewhere.
+Define hypercare duration, ongoing reconciliation cadence, rollback-window expiry, and immediately open the `decommission-plan` ticket so the idle old system does not linger for years.
 
-Options: freeze writes entirely (simplest, needs a real outage window), queue writes and replay them after (complex, but no downtime), or dual-write during the window (complex, risks divergence).
-
-Whichever you pick, answer explicitly: **what happens to a transaction submitted during the window?** If you can't answer it, you don't have a cutover plan yet.
-
-### 4. Build reconciliation before you need it
-
-You must be able to demonstrate the two systems agree — before cutting over, and after.
-
-Counts by entity and by day, sums of the key measures, spot-checks on the awkward records, and specifically the eras `data-archaeology` identified. Legacy-shaped records are where migration transforms fail, and they're a small enough population to check individually.
-
-Reconciliation is also what tells you the cutover *worked*. "The migration completed" is not evidence; matching totals are.
-
-### 5. Name the point of no return
-
-The most important line in the document.
-
-Somewhere the old system stops being authoritative, or gets written to in a way that can't be undone, or a consumer is repointed irreversibly. **Mark it explicitly.** Everything before it must be verified before you cross.
-
-Then be honest about what's after it. If rollback after that point means "restore from backup and lose the transactions since," say that in those words. A plan claiming reversibility it doesn't have is worse than one honestly admitting a one-way door, because people make different decisions when they know.
-
-### 6. Define abort criteria per stage
-
-Not one abort decision — one per stage, each with a threshold and a named decider. Judgment degrades badly at 3am under pressure, so agree these calmly in advance.
-
-For each stage: what would make us stop, what do we do if we stop, and how long does that take?
-
-Abort before the point of no return should be genuinely cheap. Abort after it is a recovery operation and should be described as one, with its own steps.
-
-### 7. Rehearse the whole thing
-
-Non-negotiable for anything significant. A full dress rehearsal against production-shaped data, timed.
-
-Rehearsal reliably surfaces: the final delta taking four times longer than estimated, a transform failing on legacy records, a consumer nobody knew about, a permission the operator doesn't have, and a step whose written instructions don't work.
-
-Every one of those is cheap to find in a rehearsal and expensive at 2am. **Record the timings** — they become the plan's estimates, and they're the only trustworthy ones.
-
-### 8. Plan the aftermath
-
-A cutover isn't done when traffic moves.
-
-- **Hypercare** — heightened monitoring, who's watching, for how long
-- **The old system** — kept running but idle, for how long, and who decides to turn it off. That's `decommission-plan`, and it should be scheduled, not left.
-- **Reconciliation after** — ongoing, until confidence is established
-- **Rollback availability** — how long can you still go back, and when does that expire
-
-Leaving the old system running indefinitely because nobody decided is the standard outcome, and it costs money and confusion for years.
+**Stop** when cutover shape, DNS/queue/sequence/cache guards, rehearsed final-delta timing, Point of No Return (reverse-CDC vs fix-forward), stage abort criteria, T-minus roles, and aftermath schedule are complete — or blocking gaps are flagged `[unverified]`.
 
 ## Output
 
 Write to `<workspace>/runbooks/cutover-<name>.md`:
 
 ```markdown
-# Cutover — <old> → <new>
+---
+type: Runbook
+title: "Cutover Plan — Legacy Billing to Cloud Billing (Synthetic Example)"
+description: "Phased EU-tranche cutover runbook with T-72h DNS TTL lowering, queue/cron freeze, sequence bump, PoNR, and abort gates."
+tags: [cutover-plan, migration, runbook, go-live]
+status: draft
+generated:
+  by: fde-skills/cutover-plan
+  at: "2026-04-10T16:00:00Z"
+sources:
+  - id: dress-rehearsal
+    resource: "etl:runs/dress-rehearsal-2026-04-08"
+    title: "Timed Dress Rehearsal log (final delta 12m)"
+  - id: tieout
+    resource: "/data/reconciliation-erp-billing.md"
+    title: "Pre-cutover reconciliation pack"
+x-fde-engagement: acme-billing-modernization
+x-fde-source-revision: acme/billing-platform@c1d2e3f
+x-fde-confidence: "Final delta timing & sequence guard [confirmed] in Dress Rehearsal; partner webhook IP allowlist [unverified]."
+x-fde-owner: "team:release-engineering"
+x-fde-skill: cutover-plan
+---
 
-**Engagement:** <name> · **Date planned:** <date> · **Window:** <start>–<end>
-**Shape:** phased by region · **Rehearsed:** <date>, <duration>
-**Decision owner:** <name> · **Operators:** <names>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** draft
-**Source revision:** <repo>@<short SHA>, or "no repository yet"
-**Confidence:** <what is confirmed, inferred, or unverified>
+# Cutover plan — Legacy Billing → Cloud Billing (Tranche 1: EU)
 
-## Summary
-<One sentence a release manager understands.>
+## Executive verdict
+Tranche 1 (EU tenants, 4.8M invoices) cuts over via a **35-minute write-freeze window** on 2026-05-02 02:00 UTC, backed by a rehearsed 12-minute final delta and zero-variance tie-out `[confirmed]`[^dress-rehearsal]. Because reverse-CDC (`New -> Old`) is not implemented, **Step T+00:25 is a hard Point of No Return (fix-forward only)**; DNS TTLs drop to 60s at `T-72h` and all Kafka consumers/cron jobs pause before final delta.
 
-## Data migration
-| Stage | What | When | Duration (rehearsed) | Verified by |
+```mermaid
+flowchart LR
+  P1["T-72h: Lower DNS TTL=60s"] --> P2["T-00:00: Freeze API + Pause Kafka/Cron"]
+  P2 --> P3["T+00:05: Final Delta (12m) + Bump DB Seq"]
+  P3 --> P4["T+00:18: Reconcile Tie-Out (Gate A2)"]
+  P4 -->|PASS| PONR["T+00:25: POINT OF NO RETURN (Switch Routing + Flush Cache)"]
+  P4 -->|FAIL| ABORT["A2 Abort: Unfreeze Old (Cheap)"]
+  PONR --> LIVE["T+00:30: Unfreeze New + 48h Hypercare (Fix-Forward)"]
+```
+
+## War-room roles & T-minus countdown
+| T-minus | Stage | Action & Verification | Owner Role | Abort Gate |
 |---|---|---|---|---|
-| Bulk load | All history to 03-01 | 03-05 | 6h 20m | count + sum reconciliation |
-| Delta 1 | 03-01 → 03-14 | 03-15 | 40m | reconciliation |
-| **Final delta** | since delta 1 | **in window** | **12m** | reconciliation, must pass |
+| `T-72h` | Pre-cutover | Lower `api.billing.example` DNS TTL `3600s -> 60s`; verify propagation | `team:infra-ops` | A1 (reschedule) |
+| `T-24h` | Pre-cutover | Confirm Delta 2 reconciliation (`0` unexplained variance) & webhook sandbox off | `team:data-eng` | A1 (reschedule) |
+| `T-00:00` | Freeze | Return `503 Retry-After: 1800` on write APIs; **pause Airflow DAGs, cron & drain Kafka `billing-events` lag to `0`** | `team:app-ops` | A1 (unfreeze) |
+| `T+00:05` | Final delta | Run final delta (rehearsed `12m`); **advance Postgres `invoice_id_seq` to `MAX+1,000,000`** | `team:data-eng` | A2 (unfreeze old) |
+| `T+00:18` | Tie-out | Run attested reconciliation script (counts + `SUM(ABS)` + hashes) | `team:finance-ops` | A2 (unfreeze old) |
+| `T+00:25` | **POINT OF NO RETURN** | Switch gateway/DNS to Cloud Billing; flush Redis keyspace `v1:*` → `v2:*`; JWT signing key shared so sessions persist | `team:release-commander` | **A3 (Fix-forward)** |
+| `T+00:30` | Live | Unfreeze writes, resume Kafka consumers on new cluster, run synthetic canary | `team:app-ops` | A3 (Fix-forward) |
 
-**Failed records:** routed to `migration_rejects` with a reason. Rehearsal produced 41,
-all pre-2019 era `[confirmed]`. Each reviewed; 38 obsolete, 3 hand-corrected.
+## Point of no return & abort criteria
+- **Point of no return (`T+00:25`):** No reverse-CDC exists (`New -> Old`). Crossing `T+00:25` commits to **fix-forward**. Reverting to Legacy Billing after `T+00:25` would require a manual export/reconciliation outage of ~6h and is NOT a clean rollback.
+- **A1 (`T-72h` to `T-00:00`):** Any Delta 2 mismatch or unpaused consumer → Commander (`team:release-commander`) reschedules.
+- **A2 (`T+00:05` to `T+00:24`):** Final delta > `20m` or any unexplained reconciliation variance → Decider (`team:vp-eng`) lifts freeze on Legacy Billing. Zero data loss.
+- **A3 (`T+00:25+`):** Error rate > `2%` or payment failure sustained `5m` → Commander + App Lead execute **Fix-Forward Runbook** (toggle feature flags / hotfix / pause affected tenant queue).
 
-## Consistency window
-**Approach:** writes frozen at the API layer for the window
-**Duration:** ~25 min · **Submitted during window:** rejected with a retryable error `[confirmed]`
+## Aftermath & handoff
+- **Hypercare:** 48h dedicated war room (`team:app-ops` + `team:data-eng`); daily reconciliation for 14 days.
+- **DNS TTL restore:** Raise TTL back to `3600s` at `T+72h`.
+- **Legacy retirement:** Old EU cluster enters Read-Only at `T+7d`; governed by `/runbooks/decommission-legacy-billing.md` (`decommission-plan`).
 
-## Steps
-| # | Stage | Action | Expect | Abort → |
-|---|---|---|---|---|
-| 1 | pre | Verify delta 1 reconciliation | counts match exactly | A1 (no-op) |
-| 2 | freeze | Enable write freeze | writes rejected, reads OK | A1 |
-| 3 | sync | Final delta | completes < 20m | A2 |
-| 4 | verify | Full reconciliation | counts + sums match | A2 |
-| 5 | **POINT OF NO RETURN** | Repoint consumers to new | — | A3 (recovery) |
-| 6 | unfreeze | Lift write freeze | writes land in new | A3 |
-| 7 | watch | 2h hypercare | error rate at baseline | A3 |
+## Gaps and unknowns
+- Partner webhook egress IP allowlist confirmation for two EU banks is `[unverified]` — owner: `team:partner-ops`, due `T-48h`.
 
-## Point of no return
-**Step 5.** After this, the new system accepts writes the old one never sees.
-Rollback becomes: restore old from backup, replay from `migration_rejects` and the
-new system's write log, **and accept a reconciliation exercise of several hours.**
-This is not a clean rollback and should not be described as one.
+## Related concepts
+- Historical load & crosswalk: [/data/migration-erp-billing.md](/data/migration-erp-billing.md) (`historical-data-migration`, if `fde-data` installed)
+- Reconciliation pack: [/data/reconciliation-erp-billing.md](/data/reconciliation-erp-billing.md) (`data-reconciliation`, if `fde-data` installed)
+- Retirement runbook: [/runbooks/decommission-legacy-billing.md](/runbooks/decommission-legacy-billing.md) (`decommission-plan`)
 
-## Abort criteria
-| # | Stage | Condition | Decider | Action |
-|---|---|---|---|---|
-| A1 | 1–2 | Any reconciliation mismatch | FDE | Lift freeze, reschedule. Cheap. |
-| A2 | 3–4 | Final delta > 20m, or mismatch | <name> | Lift freeze, old system authoritative. Cheap. |
-| A3 | 5+ | Error rate > baseline ×3 sustained 10m | <name> + <sponsor> | **Recovery operation — see below** |
-
-## Recovery after the point of no return
-<Explicit steps. Duration. Who. What data is at risk.>
-
-## Aftermath
-**Hypercare:** 48h, <name> · **Old system:** running idle 30 days, decommission ticket <ref>
-**Rollback expires:** <date> · **Ongoing reconciliation:** daily for 2 weeks
+[^dress-rehearsal]: `etl:runs/dress-rehearsal-2026-04-08`
+[^tieout]: `/data/reconciliation-erp-billing.md`
 ```
 
 ## Common traps
 
-**Treating it like a deploy.** State doesn't roll back cleanly.
-
-**Not rehearsing.** The final delta duration *is* the window, and it's only knowable by measuring.
-
-**No defined consistency window.** If you can't say what happens to a transaction submitted mid-cutover, you don't have a plan.
-
-**No named point of no return.** Then nobody knows when the decision became irreversible.
-
-**Claiming rollback you don't have.** People make different decisions when they know the truth.
-
-**No destination for failed records.** Silently dropped is the default and the worst answer.
-
-**One abort decision for the whole cutover.** Each stage has different costs and needs its own threshold.
-
-**Abort criteria decided in the moment.** Judgment at 3am is not what you want deciding this.
-
-**No plan for the old system.** It runs idle for years because nobody scheduled the decision.
+- **Forgetting DNS TTL pre-lowering.** Switching DNS with a 24-hour TTL splits live writes across old and new systems for a full day.
+- **Freezing HTTP APIs while leaving Kafka consumers, queues, and cron jobs running.** Background workers silently write into the legacy database mid-delta.
+- **Skipping DB sequence/auto-increment resets.** The first new order crashes with a primary-key collision against migrated rows.
+- **Promising "clean rollback" without tested reverse-CDC.** Honesty about fix-forward changes how rigorously teams gate the Point of No Return.
+- **Unrehearsed final-delta timing.** The measured dress-rehearsal delta *is* your window; guesses fail at 2am.
+- **No scheduled `decommission-plan`.** Leaves the old system running idle and costing money for years.

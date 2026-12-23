@@ -1,115 +1,156 @@
 ---
 name: workflow-discovery
-description: "Map how people actually carry out a business process by walking real cases, handoffs, waits, exceptions, and workarounds. Use when the current process is disputed or undocumented, users rely on email or spreadsheets, or the problem needs understanding before requirements are chosen. Following a code execution path is trace-the-flow; specifying an already-selected change is requirements-to-spec."
+description: "Map how people actually execute a business process by walking real cases — capturing step volume, frequency, exception rate (%), active vs waiting time, workarounds, and documented-vs-observed gaps (discovery/workflow-<name>.md). Use when a process is disputed, spreadsheet-heavy, or unclear before scoping changes. Not for targeted SME system interviews (knowledge-interview), code traces (trace-the-flow), or writing specs (requirements-to-spec)."
 ---
 
 # Workflow discovery
 
-Find the work before designing the change.
+Observe the actual human work — and its exceptions and volumes — before designing any software change.
 
-**Maturity:** experimental — an initial synthetic procedure trial is recorded; live engagement validation is still needed.
+## Why this exists
+
+Official SOP diagrams describe how a process was supposed to work four years ago. Everyday reality lives in shared inboxes, undocumented spreadsheets, manual re-keying, and quiet workarounds that protect real downstream constraints. Building software against the official diagram automates the wrong steps and breaks hidden safeguards.
+
+This skill observes real completed cases with the people doing the work, separates active labor from waiting queues, measures case volume and exception rates, and compares documented theory against observed reality so `use-case-selection`, `outcome-measurement`, and `adoption-plan` rest on evidence.
 
 ## When this applies / when it doesn't
 
-Use for an unclear current business process, disagreement about where delay occurs, or a workflow whose official diagram differs from everyday work.
+Use when the current business process is unclear or disputed, teams rely heavily on email/spreadsheets/manual handoffs, or nobody agrees where delay or rework originates.
 
-For a clear ticket, use `requirements-to-spec`. For control flow inside software, use `trace-the-flow`. For a specific expert question, use `knowledge-interview`. Do not make discovery a gate on a small, already-understood change.
+Skip for targeted technical rationale from a system SME (`knowledge-interview`), software control flow (`trace-the-flow`), or specifying an already-clear change (`requirements-to-spec`).
 
 ## Prerequisites
 
-Resolve `<workspace>` using `../_shared/workspace-conventions.md`; use its header, privacy, and confidence conventions. Preserve earlier observations when updating an artifact.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and follow `../_shared/okf-conventions.md`. Preserve earlier observations when updating.
 
-- `00-engagement.md`, if available, to bound the process and purpose
-- Access to a process participant or approved, sanitized examples of completed cases
-- Existing process documents, if any, treated as claims to check
+- `<workspace>/00-engagement.md` *(optional)* — bounds the process and engagement goal
+- Access to process participants or approved, sanitized completed case records
+- Any official SOP/process diagrams — treated strictly as hypotheses to test
 
-If direct observation is unavailable, build a provisional map from available evidence and label what needs checking. Do not fabricate interviews or observed timings.
+Never copy customer PII, credentials, or raw screenshots with personal data into the workspace; reference approved locations and use synthetic case aliases.
 
 ## Procedure
 
-### 1. Bound one process
+### 1. Bound one concrete process
 
-Name its trigger, end condition, actors, and unit of work: for example, one supplier invoice from arrival to payment approval. Record excluded variants and the person who owns the process. A map of the whole department is too broad.
+Define **trigger, end condition, unit of work** (e.g., one EUR/GBP refund exception from ticket arrival to ledger settlement), **process owner (role)**, and **excluded variants**. Mapping an entire department produces useless boxes and arrows.
 
-### 2. Walk cases with the people doing the work
+### 2. Shadow real cases (with concrete prompts and sampling-bias guards)
 
-Trace an ordinary completed case, then an exception or rework case where available. Ask the participant to explain what happened at each step and show only artifacts permitted by data policy. Record role, input, action, tool, output, recipient, and evidence.
+Walk at least one ordinary completed case **and** one exception/rework case end to end with the people doing the work. Use five concrete shadowing prompts that surface reality instead of textbook answers:
+1. *"Show me the last real case you finished today — click by click, including any spreadsheets or emails."*
+2. *"Where do you copy data from one screen into another, and why?"*
+3. *"What happens when a required field is missing or disagrees with the upstream system?"*
+4. *"Who do you message when you're not sure — and what happens if they are out?"*
+5. *"Which step would break downstream if we removed it tomorrow?"*
 
-Observe manual copying, offline decisions, duplicate entry, unofficial spreadsheets, and handoffs between teams. Use `knowledge-interview` for missing explanations; its output is optional, not a prerequisite for observing a case.
+**Sampling-bias warning:** Explicitly check and record **who** and **when** you observed — a **star veteran** hides pain a **novice** hits daily, and a **quiet Tuesday** looks nothing like **month-end peak**. Never extrapolate one smooth observation into the population norm; tag single-case observations `[inferred]` and name the sampling limit.
 
-Do not copy customer records, screenshots containing personal data, or credentials into the workspace. Reference approved locations and synthesize examples.
+### 3. Quantify volume, frequency, exception rate (%), and active vs wait time
 
-### 3. Separate elapsed time from active work
+For every step capture:
+- **Case volume & frequency** (cases/day or cases/month, plus seasonal peaks)
+- **Exception / rework rate (%)** (what share of cases leave the happy path or bounce back)
+- **Active handling time** vs **elapsed waiting / queue time** (a 2-day approval wait is not 2 person-days of labor)
+- Source, observation window, and sample size (mark participant estimates `[inferred]`; never fabricate timings)
 
-For each step distinguish active handling time, waiting time, queue age, and rework. Capture the observation window, sample size, and source. A two-day approval wait is not two person-days of labor.
+### 4. Map decisions, mandatory controls, and documented-vs-observed drift
 
-For estimates from participants, record the source and mark them inferred. Do not turn one observed case into a population average. Where time cannot be measured, record the gap and a feasible measurement method.
+Record who approves, rejects, or overrides, what evidence they check, and which workarounds protect real compliance/regulatory controls (never mark a slow control removable before confirming its mandate). Contrast official SOP claims side by side against observed steps.
 
-### 4. Explain exceptions and decision rights
+### 5. Read back and route opportunities downstream
 
-Find who can approve, reject, override, or return work, what evidence they require, and what happens when a participant is unavailable. Preserve mandatory controls when identifying delay; a control is not removable merely because it is slow.
+Draft a concise read-back for the process owner and observed roles to verify accuracy (send only with explicit user authorization). Route competing pain points to `use-case-selection`, baseline/benefit design to `outcome-measurement`, rollout/change barriers to `adoption-plan`, and a chosen change to `requirements-to-spec`.
 
-Separate the observed process, its documented intent, and suggested improvements. A workaround may protect a real constraint. Confirm its purpose before recommending removal.
-
-### 5. Read the map back and identify opportunities
-
-Ask the process owner and representative participants to correct the map when available. Record agreement, disagreement, and unanswered questions with confidence tags. Prepare questions or a draft summary; contacting people requires the user's authorization.
-
-List opportunities with the step affected, pain evidence, constraints, and unknowns. Multiple competing opportunities go to `use-case-selection`; a chosen change goes to `requirements-to-spec`. Discovery does not authorize implementation.
-
-**Stop** when the bounded process, an ordinary path, available exceptions, decision points, timing evidence or gaps, and opportunities are recorded. Do not keep interviewing to make every box look certain.
+**Stop** once the bounded process, observed vs documented Mermaid flowchart, case volume/frequency/exception rate (%), active vs wait timings, sampling-bias notes, mandatory controls, and ranked opportunities are recorded. Do not keep interviewing to make every box look 100% certain.
 
 ## Output template
 
 Write `<workspace>/discovery/workflow-<name>.md`:
 
 ```markdown
-# Workflow — <process>
+---
+type: Discovery Record
+title: Workflow Discovery — Multi-Currency Refund Exceptions
+description: Observed vs documented workflow, case volumes, exception rates, active/wait timings, and opportunities for EUR/GBP refunds.
+tags: [discovery, workflow, operations, finance, payments]
+status: draft
+generated:
+  by: fde-skills/workflow-discovery
+  at: "2026-03-11T15:00:00Z"
+sources:
+  - id: shadow-0311
+    resource: "Shadowing sessions with Finance Ops Analyst (team:finance-ops), 2026-03-10 to 03-11 (n=6 cases)"
+    title: Finance Ops Shadowing Sessions
+  - id: sop-v2
+    resource: "SOP-FIN-19 Refund Handling v2.1 (internal wiki)"
+    title: Official Refund SOP v2.1
+  - id: agg-vol
+    resource: "Approved aggregate ticket count export (Feb 2026, n=1,180)"
+    title: Monthly Refund Exception Volume
+x-fde-engagement: finance-ops-modernization
+x-fde-source-revision: "no repository yet"
+x-fde-confidence: "Case volume and 6 shadowed cases [confirmed]; population active-time median [inferred] (observed mid-month only — month-end peak unsampled)."
+x-fde-owner: "team:finance-ops"
+x-fde-skill: workflow-discovery
+---
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** draft | reviewed | superseded
-**Source revision:** <repo>@<SHA>, or "no repository yet"
-**Confidence:** <observed vs. reported; coverage limits>
+# Workflow Discovery — Multi-Currency Refund Exceptions
 
-## Boundary
-**Trigger:** <event> · **End:** <observable result> · **Unit:** <one case>
-**Owner:** <role> · **Excluded:** <variants>
+## Executive Verdict
+Although `SOP-FIN-19` portrays multi-currency refunds as automated, **38% of EUR/GBP refunds (`1,180 cases/month`) drop into a manual spreadsheet workaround** because `payments-api` stores refunds in default USD `[confirmed]`[^shadow-0311][^agg-vol]. Active analyst work averages **14.2 min/case** (vs **31h elapsed wait** across approval queues), representing ~185h/month of capacity tied up in avoidable re-keying (`outcome-measurement`).
 
-## Cases examined
-| Case alias | Ordinary/exception | Evidence location | Window | Limits |
-|---|---|---|---|---|
+## Boundary & Sampling Profile
+- **Trigger:** EUR/GBP refund ticket arrives in `#finops-queue` · **End:** Ledger adjustment posted · **Unit:** One refund case · **Owner:** `team:finance-ops` · **Excluded:** Chargebacks > \$25k.
+- **Sampling bias note:** Shadowed 1 senior + 1 novice analyst across 6 cases on mid-month weekdays; **month-end peak (last 3 business days)** not yet observed (`[unverified]`).
 
-## Actual steps
-| Step | Role | Input/action/output | Tool | Next recipient | Evidence/confidence |
-|---|---|---|---|---|---|
+## Documented vs Observed Flow
+```mermaid
+flowchart LR
+  subgraph Documented["Documented SOP (SOP-FIN-19)"]
+    D1["Refund API"] --> D2["Auto-posts EUR/GBP to Ledger"]
+  end
+  subgraph Observed["Observed Reality (38% Exception Path)"]
+    O1["Refund API writes USD"] --> O2["Recon flags mismatch (02:00)"]
+    O2 --> O3["Analyst copies to fx_fix.xlsx (9m active)"]
+    O3 --> O4["Supervisor email approval (28h wait)"]
+    O4 --> O5["Manual ERP journal entry (5.2m active)"]
+    O5 -.->|"12% rework (FX rate typo)"| O3
+  end
+```
 
-## Time and rework
-| Step | Active time | Wait | Rework | Sample/window/source | Confidence |
-|---|---|---|---|---|---|
+## Volume, Timing & Rework Profile
+| Step | Role | Volume / Freq | Exception / Rework % | Active Time | Wait Time | Confidence |
+|---|---|---|---|---|---|---|
+| 1. Mismatch triage & lookup | `team:finance-ops` | 1,180/mo (~54/day) | 38% of all EU refunds | 9.0 min | 3.0 h | `[inferred]`[^shadow-0311] |
+| 2. Dual-control approval | `team:finance-lead` | 1,180/mo | 0% (mandatory SOX control) | 1.5 min | 28.0 h | `[inferred]`[^shadow-0311] |
+| 3. Manual ERP journal post | `team:finance-ops` | 1,180/mo | **12% rework** (rate/sign typos) | 3.7 min | 0 h | `[confirmed]`[^agg-vol] |
 
-## Decisions and exceptions
-| Condition | Decider | Required evidence/control | What actually happens | Unknown |
-|---|---|---|---|---|
+## Documented vs Observed Gaps & Mandatory Controls
+| Claim (`SOP-FIN-19`) | Observed Reality | Consequence / Control Check |
+|---|---|---|
+| Refunds settle in original currency | API drops currency → forces USD default | Creates 1,180 manual fixes/month |
+| Supervisor sign-off optional < \$500 | **Mandatory SOX control** on all manual ERP edits | Cannot remove manual approval; automating API source removes need for manual ERP edit |
 
-## Documented vs. observed
-| Claim | Observation | Consequence | Who can resolve |
+## Opportunities (Routed Downstream)
+| Step | Pain Evidence | Candidate Improvement | Downstream Route |
 |---|---|---|---|
+| Step 1–3 | 1,180 cases/mo, 14.2m active, 12% rework | Persist original order currency in `payments-api` | `use-case-selection` → `requirements-to-spec` → `outcome-measurement` |
+| Step 3 | 16% legacy accounts still need manual handling | Guided transition & support fallback | `adoption-plan` |
 
-## Opportunities
-| Step | Pain evidence | Possible improvement | Constraint | To investigate |
-|---|---|---|---|---|
+## Gaps and unknowns
+- Month-end spike volume and wait times are `[unverified]` — owner `team:finance-ops` to sample 5 cases during March close.
 
-## Review and gaps
-| Participant role | Correction/agreement | Date | Remaining question/owner |
-|---|---|---|---|
+## Related concepts
+- Charter: [00-engagement.md](/00-engagement.md)
+- Next: `use-case-selection`, `outcome-measurement`, `adoption-plan`, `requirements-to-spec`
+
+[^shadow-0311]: Direct case shadowing of 6 synthetic-aliased refund cases with `team:finance-ops` (2026-03-10 to 03-11).
+[^agg-vol]: Approved Feb 2026 aggregate queue export (`n=1,180` cases, 12% rework tag rate).
 ```
 
 ## Common traps
 
-- Mapping software screens while missing the human decisions between them
-- Multiplying queue time by salary and calling it labor savings
-- Treating the official diagram or one interview as observed reality
-- Removing an approval without establishing why it exists
-- Picking a technology while the actual bottleneck is still unknown
+- **Observing only one star performer on a quiet day** and mistaking it for the team average.
+- **Multiplying 28h approval wait time by hourly wages** instead of separating active time, volume, and exception rate.
+- **Recommending removal of a slow workaround** before confirming whether it enforces a mandatory SOX/compliance control.

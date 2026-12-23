@@ -1,167 +1,154 @@
 ---
 name: solution-design
-description: Generate genuine alternatives for a non-trivial change - including do-nothing and solve-it-outside-this-system - evaluate them against the real constraints already established, recommend one, and record why the others were rejected, as an ADR that survives your departure. Use when a change has more than one plausible approach, when a design decision arrived pre-made and should be checked, before committing to an architecture, or when someone asks "how should we build this". Do not use for changes with one obvious implementation.
+description: "Generate genuinely distinct technical alternatives — including do-nothing and solve-outside-the-system — evaluate them on a 6-axis constraint matrix, recommend one, and record why others lost as an OKF Architecture Decision Record (adr/NNNN-<slug>.md). Use when a selected requirement has multiple plausible architectures or a pre-made design needs checking. Not for picking which problem to solve (use-case-selection) or trivial single-option edits."
 ---
 
 # Solution design
 
-Choosing an approach, and recording why.
+Choosing an approach against *this* organization's constraints — and recording why the alternatives lost.
+
+> **Fast-path / Timeboxed (reversible local decision, <25 min):** State the single question (Step 1), compare 2 real options + Do Nothing on the 6-axis matrix (Steps 2–3), record the recommendation, rejection reasons, and revisit trigger in the ADR (Steps 5–6). Reserve deep multi-team RFC circulation for one-way doors.
 
 ## Why this exists
 
-Two failure modes, and an FDE is exposed to both.
+FDEs face two design traps: **single-option design** (the first workable idea wins unexamined) and **imported defaults** (bringing a pattern that worked elsewhere without checking whether local constraints match).
 
-The first is **the single-option design**: the first workable approach becomes the approach, because it works and time is short. Nobody compared it to anything, so nobody knows if it was good — including you, when it turns out badly in month three.
+Writing down genuinely distinct alternatives — and the specific, checkable reasons rejected options lost — prevents a future engineer from re-proposing a dead end a year after you leave.
 
-The second is **the imported default**. An FDE arrives with patterns that worked elsewhere and applies them without checking whether the constraints that made them right still hold. This is the specific way outside expertise goes wrong, and the team can see it happening even when you can't.
+## When this applies / when it doesn't
 
-The defence for both is the same: generate real alternatives, evaluate against *this* organization's constraints, and write down why you rejected the others. That last part matters most, because the rejected options are what a future engineer needs — otherwise they'll propose one of them in a year, and nobody will remember why it doesn't work.
+Use when a chosen requirement has multiple plausible approaches, a pre-packaged design arrived inside requirements, or a decision involves contracts, schemas, vendors, or hard-to-reverse boundaries.
 
-## When this applies
-
-- More than one plausible approach
-- A design decision arrived pre-made in the requirements and deserves checking
-- Before committing to an architecture, a contract, or a dependency
-- The change is expensive to reverse
-
-## When it doesn't
-
-- One obvious implementation — don't manufacture alternatives for ceremony
-- Reversible, local changes
-- The decision has genuinely already been made by someone with the authority to make it. Record it as a constraint and move on.
+Skip when choosing *which customer problem* to pursue (`use-case-selection`), for one obvious reversible implementation, or when an authorized owner already locked the decision (record as a constraint and move on).
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and follow `../_shared/okf-conventions.md`.
 
-- `<workspace>/03-requirements.md` — what must be true
-- `<workspace>/04-feasibility.md` — what the code can actually support, and the alternatives it spotted
-- `<workspace>/03b-nfrs.md` if it exists, `<workspace>/02b-ownership.md` for who must agree
+- `<workspace>/03-requirements.md` — functional requirements and pushed-down designs
+- `<workspace>/04-feasibility.md` — code reality and spotted options
+- `<workspace>/03b-nfrs.md`, `<workspace>/02b-ownership.md`, `<workspace>/06-blast-radius-*.md` *(when available)*
 
 ## Procedure
 
-### 1. State the decision precisely
+### 1. Frame the decision as one precise question
 
-One sentence, in the form of a question. "How should refund currency be resolved?" not "Refund currency design."
+Write a single question (*"How should refund currency be stored and propagated to downstream consumers?"*, not *"Refund design"*). If you cannot state one question, split bundled decisions so good parts are not rejected with bad ones.
 
-If you can't state it as a single question, you have several decisions bundled together. Split them — bundled decisions get approved or rejected as a unit, which means the good parts fail with the bad.
+### 2. Generate genuinely different options (no strawmen)
 
-### 2. Generate genuinely different options
+Produce at least three options that differ in **approach**, not minor parameters. Always evaluate:
+- **Do nothing** — what happens if we do not build this?
+- **Solve outside this system** — config, scheduled query, manual runbook, or another team's existing service.
+- **Technical alternatives** — bracket the recommendation (a cheaper/simpler option and a fuller/costlier option) so trade-offs are explicit.
 
-At least three, and they must differ in *approach*, not in detail. Two variations of the same idea plus a strawman is the most common way this step is faked, and reviewers recognize it.
+### 3. Evaluate on the 6-axis constraint matrix
 
-Always consider these two, because they are frequently right and almost never proposed:
+Score options against **real established constraints** (not textbook slogans):
+1. **Feasibility & effort** (grounded in `04-feasibility.md` and `blast-radius`)
+2. **NFR & security fit** (measured targets in `03b-nfrs.md`; route complex trust boundaries to `security-architecture-review`)
+3. **Reversibility** (two-way door vs one-way door — published contracts, migrations, vendor lock-in)
+4. **Team maintainability** (can *this* owning team operate and modify it after handover?)
+5. **Coordination & calendar** (cross-team owners from `02b-ownership.md`, freeze windows, `delivery-plan`)
+6. **Ops & failure mode** (what breaks at 02:00, blast radius, recovery mechanics)
 
-- **Do nothing.** What actually happens if this isn't built? Sometimes the honest answer is "very little," and that is an enormously valuable finding.
-- **Solve it outside this system.** A config change, a manual process, a report, a scheduled query, a different team's existing capability. Engineers under-propose this because it isn't engineering, and it is often the cheapest correct answer.
+### 4. Recommend one option and record checkable rejection reasons
 
-Then the real technical alternatives. Push for one that is *cheaper and worse* and one that is *more expensive and better* — bracketing the recommendation makes the trade-off visible instead of implicit.
+Take a clear stance — never hand an undecided menu back to the reader. For each rejected option give a **checkable** reason (*"Requires 3-team contract migration during Q4 freeze"*, never *"Too complex"*). Capture any useful idea **grafted** from a losing option.
 
-### 3. Evaluate against real constraints, not general principles
+### 5. Number and write the ADR cleanly
 
-This is where the artifacts pay off. Judge each option against what you actually established:
+**Check `<workspace>/adr/` before numbering** so sequential IDs never collide:
 
-- The feasibility findings — which options are cheap given where the code actually is
-- The measurable NFRs, not aspirational ones
-- Compliance and data-handling obligations
-- Who owns what, and how much coordination each option needs
-- The team's skills and what they'll maintain after you leave
-- Freeze windows and the release calendar
+```bash
+ls -1 <workspace>/adr/ 2>/dev/null | sort | tail -5
+```
 
-**Maintainability by this team after you leave is a first-class criterion.** An elegant approach the team can't maintain is a worse outcome than a plain one they can. This is the criterion an FDE is most likely to under-weight, because you won't be there to feel the consequences.
+Never delete an old ADR; supersede it by setting `status: deprecated` and `superseded_by: ./NNNN-new-slug.md` on the old file and linking both. If the chosen design changes a published API or event schema, follow with `contract-design` *(fde-platform)*; feed sequencing and lead times into `delivery-plan` and `blast-radius`.
 
-### 4. Be explicit about reversibility
+### 6. Draft circulation before building
 
-Sort the options by how expensive it is to change your mind. A cheap, reversible option that might be wrong frequently beats an expensive, correct-looking one — especially early, when you know least about the organization.
+Draft a review request for the deciders and consulted roles in `02b-ownership.md` (send only with explicit user authorization). An ADR reviewed before coding is a design discussion; after coding it is rationalization. If a consulted team does not respond, record who was asked and when, then proceed transparently.
 
-Where an option is a one-way door — a published contract, a data migration, a vendor commitment — say so prominently. One-way doors deserve more analysis than reversible decisions, and reversible ones deserve less than they usually get.
-
-### 5. Recommend one, and say why the others lose
-
-Give a recommendation. A document presenting three options and no view is work handed back to the reader.
-
-For each rejected option, record the *specific* reason. "Too complex" is not a reason and won't help anyone later. "Requires coordinating a schema change across three teams during a Q4 freeze" is.
-
-Note anything worth **grafting** from a rejected option. The winner plus one good idea from a runner-up is often the actual best answer.
-
-### 6. Write it as an ADR
-
-Architecture Decision Record format, because it's widely understood, it ages well, and it's designed for exactly this: the reasoning outliving the people.
-
-Number sequentially, never delete one. When a decision is later reversed, write a new ADR that supersedes it and link both. The trail of superseded decisions is genuinely valuable to whoever inherits the system.
-
-### 7. Circulate before building
-
-Draft a review request for the roles identified by `ownership-map`. Send only with explicit authorization for the action and recipients. An ADR reviewed before implementation is a design discussion; the same document after implementation is a justification, and everyone can tell the difference.
-
-Where you can't get a response — common — say so in the ADR, note whom you asked and when, and proceed. That's a defensible position. Silently proceeding is not.
+**Stop** once the ADR is numbered without collision, includes the 6-axis constraint comparison matrix, states the recommendation, specific rejection reasons, consequences, and revisit trigger, and the review request draft is ready. Do not write production code inside design exploration.
 
 ## Output template
 
 Write to `<workspace>/adr/NNNN-<slug>.md`:
 
 ```markdown
-# ADR-NNNN — <decision as a statement>
+---
+type: Decision Record
+title: ADR-0004 — Persist Refund Currency Additively on Refunds Table & Existing Event
+description: Architecture decision choosing additive nullable column and backward-compatible event field over a new Kafka topic.
+tags: [adr, solution-design, payments, schema, events]
+status: draft
+generated:
+  by: fde-skills/solution-design
+  at: "2026-03-15T11:30:00Z"
+sources:
+  - id: reqs
+    resource: /03-requirements.md
+    title: Requirements Specification
+  - id: feas
+    resource: /04-feasibility.md
+    title: Feasibility Assessment
+  - id: nfrs
+    resource: /03b-nfrs.md
+    title: NFR Baseline
+x-fde-engagement: payments-modernization
+x-fde-source-revision: payments-api@a3f9c1
+x-fde-confidence: "Code landing zone and additive schema impact [confirmed]; Team D strict-parser risk [unverified]."
+x-fde-owner: "team:payments-eng"
+x-fde-skill: solution-design
+---
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** proposed | accepted | superseded by ADR-NNNN
-**Deciders:** <who agreed, and when>
-**Consulted:** <who was asked; note non-responses>
-**Source revision:** <repo>@<short SHA>, or "no repository yet"
-**Confidence:** <what is confirmed, inferred, or unverified>
+# ADR-0004 — Persist Refund Currency Additively on `refunds` and `refund.processed`
 
-## Decision
-<One sentence: what we are doing. State it first — the reader may stop here.>
+## Executive Verdict
+**Recommendation: Option A (Additive column + optional event field behind feature flag).** It satisfies R1/R2 within a single team's codebase, stays fully reversible during rollout, and avoids the 6-week multi-team consumer migration required by Option B (new Kafka topic) `[confirmed]`[^feas]. Revisit if `team:consumer-d` proves unable to tolerate optional JSON fields.
 
-## Question
-<The decision as a single question.>
+## Question & Context
+**Question:** How should refund currency be persisted and propagated to downstream finance reconciliation?
+**Context:** Ticket PAY-418 suggested a new Kafka topic, but `03-requirements.md` establishes the real need is carrying original order currency without breaking 4 existing consumers or missing the Q2 freeze window (`03b-nfrs.md`, `04-feasibility.md`)[^reqs][^feas].
 
-## Context
-<What's true that makes this a decision. Cite the artifacts — feasibility findings, NFRs, constraints. Keep it factual.>
+## Constraint Comparison Matrix (6 Axes)
+| Axis | Option A: Additive Column + Optional Field *(Recommended)* | Option B: New `refund.v2` Kafka Topic | Option C: Do Nothing (Manual Recon) |
+|---|---|---|---|
+| **Feasibility & effort** | 5 files, 1 team, ~3d `[confirmed]`[^feas] | New topic + 4 consumer migrations (~6w) | 0 eng effort |
+| **NFR & security fit** | Meets p95 <1s & N3 audit; no new PII | Meets NFRs; duplicates PII retention surface | Fails finance reconciliation SLA |
+| **Reversibility** | **Two-way door** (flag OFF + nullable col) | **One-way door** (dual-topic cutover) | Reversible |
+| **Team maintainability** | Matches existing Flyway + Spring idiom | Splits refund logic across 2 topics | High manual ops toil (185h/mo) |
+| **Coordination & calendar** | 1 DBA ticket + consumer notice (`delivery-plan`) | 4 teams + CAB + misses Q2 freeze | None |
+| **Ops & failure mode** | Low risk; worst case strict consumer parser rejects optional field | Dual-write drift between v1/v2 topics at 02:00 | Silent currency drift at month-end |
 
-## Options
+## Decision & Rejection Reasons
+- **Chosen — Option A:** Additive nullable `currency` column (`V219`), optional JSON field on `refund.processed` (`contract-design` *(fde-platform)*), gated by `refund-currency` flag.
+- **Rejected — Option B (New Kafka topic):** Requires 4 downstream teams to migrate before Q2 freeze and introduces dual-write topic drift with zero functional benefit over an optional field.
+- **Rejected — Option C (Do nothing):** Leaves 185h/mo of manual exception handling growing with EU expansion.
+- **Grafted from Option B:** Added explicit schema-version header `schema_version: "1.1"` on `refund.processed` for future evolution.
 
-### A — <name> **← recommended**
-<What it is, in two or three sentences.>
-**Cost:** <effort, coordination, calendar>
-**Reversibility:** <cheap / moderate / one-way door>
-**Trade-off:** <what you give up — every option gives something up>
+## Consequences & Revisit Trigger
+- **Accepted:** Pre-migration rows remain `NULL` (defaulting to `USD` per AC-3).
+- **Follow-on:** Run `blast-radius`, `contract-design` *(fde-platform)*, `security-architecture-review`, and schedule DBA gate in `delivery-plan`.
+- **Revisit if:** `team:consumer-d` confirms a strict schema parser that breaks on additive optional fields.
 
-### B — <name>
-…
-**Rejected because:** <specific and checkable>
+## Gaps and unknowns
+- Decider sign-off from `team:payments-eng` Lead and `team:platform` Architect is `[unverified]` — review draft queued 2026-03-15.
 
-### C — Do nothing
-**What happens:** <honestly>
-**Rejected because:** <or accepted, sometimes>
+## Related concepts
+- Requirements: [03-requirements.md](/03-requirements.md)
+- Feasibility: [04-feasibility.md](/04-feasibility.md)
+- NFRs: [03b-nfrs.md](/03b-nfrs.md)
+- Next: `blast-radius`, `contract-design` *(fde-platform)*, `security-architecture-review`, `delivery-plan`
 
-## Consequences
-**Accepted:** <what becomes true, including the bad parts>
-**Follow-on work:** <what this creates>
-**Revisit if:** <the condition that should reopen this>
-
-## Grafted from rejected options
-<Good ideas kept from options that lost overall.>
+[^reqs]: Requirements Specification (`/03-requirements.md`).
+[^feas]: Feasibility Assessment (`/04-feasibility.md`) against `payments-api@a3f9c1`.
 ```
 
 ## Common traps
 
-**One real option and two strawmen.** Reviewers see it immediately, and it costs credibility for no benefit.
-
-**Never considering do-nothing.** Sometimes it wins, and it always calibrates the others.
-
-**Never considering outside-the-system.** Engineers under-propose the config change, the manual process, the scheduled report. Often the cheapest correct answer.
-
-**Importing a pattern that worked elsewhere.** Check whether the constraints that made it right still hold. This is the characteristic way outside expertise goes wrong.
-
-**Judging against general principles instead of this system's constraints.** "Microservices scale better" is not an argument about your situation.
-
-**Under-weighting maintainability by the team you're leaving behind.** The criterion you'll never personally feel.
-
-**Treating all decisions as equally weighty.** One-way doors deserve real analysis; reversible decisions deserve a decision.
-
-**"Too complex" as a rejection reason.** Unhelpful to everyone, including you in six months.
-
-**Writing the ADR after building.** Then it's a justification, and it reads like one.
+- **Manufacturing strawmen** or forgetting **Do nothing** and **Solve outside this system**.
+- **Using "too complex" as a rejection reason** instead of a specific, checkable constraint.
+- **Under-weighting ops/failure mode and post-handover maintainability** by the customer's owning team.
+- **Writing the ADR after coding** or skipping the `<workspace>/adr/` numbering check.

@@ -32,13 +32,13 @@ Three forms. Use whichever is cheapest for the reader to re-check.
 |---|---|---|
 | `path:line` | Anything in the repo | `src/billing/Invoice.kt:212` |
 | Command + output | Runtime behavior, counts, versions | `` `mvn -v` → Apache Maven 3.9.6, Java 17.0.9 `` |
-| Person + date | Anything learned from a human | `per J. Okafor (platform team), 2026-03-14` |
+| Role + date | Anything learned from a human | `per Platform Lead (team:platform), 2026-03-14` |
 
-A person+date citation is **not** `[confirmed]`. Confirmed means you read the code or ran it. Human recollection is `[inferred]` until verified, or `[unverified]` if it is memory of a design from years ago.
+A role+date citation is **not** `[confirmed]`. Confirmed means you read the code or ran it. Human recollection is `[inferred]` until verified, or `[unverified]` if it is memory of a design from years ago.
 
-Cite the **narrowest thing that supports the claim**. `src/billing/` is not a citation; `src/billing/Invoice.kt:212` is. A reader who has to search for what you meant will stop checking, and then the discipline has bought nothing.
+Cite the **narrowest thing that supports the claim**. `src/billing/` is not a citation; `src/billing/Invoice.kt:212` is. When writing OKF v0.3 concept artifacts (see `okf-conventions.md`), register durable sources in frontmatter `sources[]` and cite them inline with `[^id]` footnotes alongside the claim confidence tag (`[confirmed]` / `[inferred]` / `[unverified]`).
 
-Include the commit SHA in the artifact header. A precise line citation against an unstated revision goes stale silently, which is worse than no citation at all — the reader trusts it and it has drifted.
+Include the commit SHA in `x-fde-source-revision` in the OKF frontmatter. A precise line citation against an unstated revision goes stale silently, which is worse than no citation at all — the reader trusts it and it has drifted.
 
 ## What this rules out
 

@@ -1,173 +1,151 @@
 ---
 name: verification-plan
-description: Map every acceptance criterion to the specific evidence that proves it - which test, which manual check, which measurement - and surface the gap list of criteria with no verification at all. Use once implementation is underway, before claiming anything is done, before a release decision, or when someone asks "how do we know this works". Also use when a definition of done exists but nobody has said how each part will be checked. The main output is the gap list, not the coverage claim.
+description: "Map every acceptance criterion, blast-radius consumer, dual-state feature flag, and test-data gap to specific named evidence in 07-verification.md, producing a unified Gap list ranked by production detectability. Use once implementation is underway, before claiming done, or before release-readiness. Not for writing specs (requirements-to-spec), measuring NFRs (nfr-validation), or debugging broken CI (ci-forensics)."
 ---
 
 # Verification plan
 
-Connecting what was promised to what was proven.
+Connecting what was promised to what was actually proven — and putting every unverified gap in plain sight.
+
+> **Fast-path / Timeboxed (small well-tested change, <20 min):** Pull all ACs from `03-requirements.md` and unrepresented limits from `03c-test-data.md`, map each AC to a named test (checking assertions, not just names) across flag ON/OFF states, and emit the Position verdict + unified Gap list.
 
 ## Why this exists
 
-"The tests pass" is not verification. It means the assertions someone wrote earlier still hold — which says nothing about whether the thing that was asked for actually works. The two diverge constantly, because tests are written against the implementation as built and acceptance criteria were written against the need as understood.
+"The tests pass" proves only that existing assertions hold — not that every agreed acceptance criterion works or that cross-repo consumers stayed intact. This skill starts from the **criteria** (never from the test suite) so every missing check lands in a short, uncomfortable, high-value **Gap list** for `release-readiness`.
 
-The gap between them is where the awkward release conversations live: seven criteria agreed, five with automated tests, one checked manually by someone who has since moved teams, and one that nobody ever verified and nobody noticed.
+## When this applies / when it doesn't
 
-This skill's real output is not the coverage table. It's the **gap list** — the criteria with no evidence. That list is short, uncomfortable, and the most useful thing you can put in front of a release decision.
+Use while implementation is underway or complete, before calling a feature done, or when preparing inputs for `release-readiness`.
 
-## When this applies
-
-- Implementation underway or complete
-- Before claiming a requirement is done
-- Feeding `release-readiness`
-- "How do we know this works?"
-- Done is defined but how it will be checked isn't
-
-## When it doesn't
-
-- No acceptance criteria exist yet — run `requirements-to-spec` first, or you're verifying against nothing
-- Pure spike or throwaway work
-- Diagnosing a broken pipeline — that's `ci-forensics` *(fde-operate)*
+Skip when no acceptance criteria exist yet (run `requirements-to-spec` first), for throwaway spikes, or when diagnosing a failing pipeline (`ci-forensics` *(fde-operate)*).
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and follow `../_shared/okf-conventions.md`.
 
-- `<workspace>/03-requirements.md` — the criteria being verified. **Required.** Without it this skill has no input.
-- `<workspace>/03b-nfrs.md` — non-functionals, if they exist
-- `<workspace>/06-blast-radius-*.md` — the verification list it produced
-- `<workspace>/06b-change-log.md` — what actually shipped
+- `<workspace>/03-requirements.md` — **required.** The acceptance criteria being verified.
+- `<workspace>/03b-nfrs.md` — declared non-functional targets (validated by `nfr-validation`).
+- `<workspace>/03c-test-data.md` — **import its `What this does NOT represent` items directly into the Gap list** so unrepresented prod conditions are never silently counted as covered.
+- `<workspace>/06-blast-radius-*.md` & `<workspace>/06b-change-log.md` — exposed callers, flags, and implemented diffs.
 
 ## Procedure
 
 ### 1. Start from the criteria, never from the tests
 
-Direction matters enormously.
+Build the fixed row set **before** opening the test suite: every AC from `03-requirements.md` (including unhappy and forbidden-actor paths), every consumer from `06-blast-radius-*.md`, and every unrepresented condition from `03c-test-data.md`.
 
-Starting from the tests and asking "what do these prove?" produces a comfortable document that always looks complete, because every test verifies *something*. Starting from the criteria and asking "what proves this?" produces the gaps.
+### 2. Map each row to named, reproducible evidence
 
-List every acceptance criterion from the spec. Add the verification items from `blast-radius`, and every NFR. That's your row set, and it's fixed before you look at a single test.
+Never write "unit tests" — name the exact test, check, or measurement so another engineer can re-run it and get the same answer:
 
-### 2. For each row, name the specific evidence
-
-Not "unit tests" — the **named test**, the **named check**, the **named measurement**.
-
-| Evidence type | What makes it acceptable |
+| Evidence Type | Acceptable Standard |
 |---|---|
-| Automated test | Named test that fails if the behavior regresses |
-| Manual check | Who did it, when, in which environment, what they observed |
-| Measurement | The metric, the value, where it was measured, against what target |
-| Inspection | Only for things genuinely not executable — a config value, a permission grant. Say who inspected it. |
-| **None** | The gap list |
+| Automated test | Named test method/suite + CI revision SHA |
+| Deterministic script / SQL | Checked-in script under `<workspace>/references/` described as an **`Attested Computation`** (`../_shared/okf-conventions.md`) |
+| Manual check | Role alias (`team:*` or `human:qa-*`), date, exact build SHA, environment, flags, observed result |
+| Inspection | Only for non-executable config/IAM grants; cite path/line and inspector role |
+| **None** | Moves straight to `## Gap list` |
 
-The test for whether evidence is real: **could someone else re-run it and get the same answer?** "It was tested" fails that. "`RefundServiceTest#eurRefundStoresCurrency`" passes it.
+Stale manual checks run against an older build/revision do not prove the current candidate — mark them stale until re-run.
 
-Manual checks are legitimate — some things can't be automated economically. But they decay: a manual check performed once against a build three weeks ago proves very little about what's shipping today. Record the date, build identity, revision, environment, relevant configuration and flags per run. Flag superseded or mismatched results for release review.
+### 3. Verify assertions actually prove the claim
 
-### 3. Confirm the evidence actually verifies the claim
+Read the assertions, not the test name (`shouldRejectInvalidCurrency` asserting only "no exception thrown" proves nothing). Watch for over-mocked tests asserting on mocks rather than real code; if authorized, mutate the target locally on a disposable copy to confirm the test fails, then revert cleanly (as in `characterization-tests`). Tag uninspected assertions `[inferred]`, never `[confirmed]`.
 
-A named test is not automatically proof. Two failure modes worth checking directly:
+### 4. Check regression surface AND dual-state feature flags (ON and OFF)
 
-**The test doesn't assert what you think.** A test named `shouldRejectInvalidCurrency` that asserts only "no exception thrown" verifies almost nothing. Read the assertions, not the name.
+Verify every consumer listed in `06-blast-radius-*.md` (especially out-of-repo consumers that CI cannot see). For any gated change, verify **both `flag=OFF`** (proving zero regression and clean rollback) **and `flag=ON`** (proving new behavior) — missing OFF-state proof is a verification gap.
 
-**The test can't fail.** Over-mocked tests frequently assert on the mock rather than the code. If authorized, use a disposable local copy to mutate the code under test, confirm the test goes red, discard the mutation and verify the unchanged baseline — the same discipline as `characterization-tests` step 5.
+### 5. Cite external verification packs without duplicating them
 
-Where you haven't confirmed this, tag the row `[inferred]` rather than `[confirmed]`.
+- **NFRs:** If `03b-nfrs.md` exists, run `nfr-validation` (which appends `## NFR validation` to `07-verification.md` and adds rows to the single shared `## Gap list`) or cite its status — never duplicate its measurement table.
+- **AI / Model behavior:** For LLM or agent workflows, cite `ai-evaluation` *(fde-ai)* and, where actions/tools exist, `agent-action-safety` *(fde-ai)* evidence alongside functional/regression checks. If `fde-ai` is unavailable, obtain equivalent evaluation/safety evidence or log the gap in `## Gap list`.
 
-### 4. Check the regression surface, not just the new behavior
+### 6. Build the unified Gap list and state the honest Position
 
-Verification covers two questions: does the new thing work, and did anything else break?
+Consolidate **all** unverified ACs, unconfirmed consumers, `03c-test-data.md` blind spots, and `nfr-validation` / AI gaps into **one single `## Gap list` table** (tagged by `Source` so `nfr-validation` appends cleanly without creating a second gap table). Include **Detectable if wrong?** for every row — silent production failures outrank loudly alerting ones.
 
-The second is answered by the blast-radius verification list. Each identified consumer needs a specific check — the full suite passing is necessary and rarely sufficient, particularly for consumers outside this repository, which the suite by definition cannot cover.
+Close with a plain Position verdict (`X of Y criteria confirmed; Z gaps, of which K would be silent in prod`). Never round 6/7 up to "done."
 
-### 5. Cite NFR measurements — do not re-measure here
-
-If `03b-nfrs.md` exists, run `nfr-validation` (or cite its table if it already ran). Do not write a second NFR table into this file. An NFR verified by assertion isn't verified; that skill is what produces the numbers.
-
-Where a measurement is impossible, that is a **gap** in the validation table, not a pass here. `release-readiness` will surface it as residual risk.
-
-### 6. Produce the gap list
-
-For model-backed behavior, cite `ai-evaluation` *(fde-ai)* and, where actions are possible, `agent-action-safety` *(fde-ai)* evidence when available. Keep ordinary functional/regression checks. A missing pack is not a pass: obtain equivalent evidence or record the applicable quality/control gap for release assessment.
-
-Extract every row with no evidence, or with evidence you couldn't confirm. For each:
-
-- What's unverified
-- Why — no environment, no data, no access, no time, not automatable
-- What it would take
-- **Is it detectable in production if wrong?** A failure that alerts within minutes is a very different risk from one that corrupts data silently for a month
-
-That last column matters more than the others. It converts the gap list from a list of anxieties into a ranked risk register, and it's what a release decision actually needs.
-
-### 7. Say what "done" means now
-
-Close with a plain statement of the position: how many criteria have confirmed evidence, how many are gaps, and whether you'd call this verified.
-
-Resist rounding up. A feature with six of seven criteria verified is not "done" — it's six of seven, and the seventh is either acceptable or it isn't. Making that explicit is the skill's contribution.
+**Stop** once every criterion, blast-radius consumer, dual-state flag path, `03c-test-data.md` limit, and external NFR/AI citation is mapped to named evidence or placed in the unified `## Gap list`, and the honest Position statement is written.
 
 ## Output template
 
 Write to `<workspace>/07-verification.md`:
 
 ```markdown
-# Verification — <feature>
+---
+type: Verification Record
+title: Verification Plan & Evidence — Multi-Currency Refunds
+description: Criteria-to-evidence mapping, dual-state flag coverage, blast-radius checks, and unified Gap list for payments-api@a3f9c1.
+tags: [verification, testing, gap-list, payments]
+status: draft
+generated:
+  by: fde-skills/verification-plan
+  at: "2026-03-19T14:00:00Z"
+sources:
+  - id: reqs
+    resource: /03-requirements.md
+    title: Requirements Specification
+  - id: test-data
+    resource: /03c-test-data.md
+    title: Test Data Strategy
+  - id: ci-run
+    resource: "CI run #4192 on payments-api@a3f9c1 (./gradlew test)"
+    title: CI Test Execution
+  - id: verify-sql
+    resource: /references/verify-refund-currency.sql
+    title: Refund Currency Parity Check (Attested Computation)
+x-fde-engagement: payments-modernization
+x-fde-source-revision: payments-api@a3f9c1
+x-fde-confidence: "AC-1, AC-2, AC-4 and flag ON/OFF tests [confirmed] via assertion inspection; AC-3 staging check [confirmed]; Team D consumer & 40M scale [unverified]."
+x-fde-owner: "team:payments-eng"
+x-fde-skill: verification-plan
+---
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** draft
-**Source revision:** <repo>@<short SHA>
-**Confidence:** <how much evidence you confirmed vs. took on trust>
+# Verification — Multi-Currency Refunds
 
-## Position
-**<n> of <m> criteria have confirmed evidence. <k> gaps, of which <j> would be silent in production.**
+## Executive Verdict
+**4 of 4 functional ACs have confirmed evidence on `payments-api@a3f9c1` (both flag ON and OFF)** `[confirmed]`[^ci-run], backed by an attested SQL parity script (`/references/verify-refund-currency.sql`). **Three gaps remain in the unified Gap list (1 potentially silent):** unconfirmed `team:consumer-d` parser compatibility, 40M-row prod volume from `/03c-test-data.md`, and pre-2019 archive ledger records. Ready for `nfr-validation` and `release-readiness` review.
 
-<Two sentences. Would you call this verified?>
-
-## Criteria → evidence
-
-| ID | Criterion | Evidence | Type | Runs in CI? | Confirmed | Date, build and environment |
+## Criteria → Evidence
+| ID | Criterion | Named Evidence | Type | Flag ON/OFF | Confirmed | Build / Env / Date |
 |---|---|---|---|---|---|---|
-| AC-1 | EUR refund stores currency | `RefundServiceTest#eurRefundStoresCurrency` | automated | yes | ✅ | CI @ `a3f9c1` |
-| AC-2 | Unsupported currency rejected | `RefundServiceTest#unsupportedCurrencyRejected` | automated | yes | ✅ | CI @ `a3f9c1` |
-| AC-3 | Pre-migration orders still refundable | manual, staging, T. Nakamura | manual | n/a | ✅ | 03-19, `a3f9c1` staging |
-| AC-4 | Refund appears in daily report | **none** | — | — | ❌ | — |
+| AC-1 | EUR refund persists & returns `EUR` | `RefundServiceTest#eurRefundStoresCurrency` + `/references/verify-refund-currency.sql` | Auto + Attested | Both ✅ | `[confirmed]`[^ci-run] | `a3f9c1` CI, 2026-03-19 |
+| AC-2 | Unsupported `JPY` returns HTTP 422 | `RefundControllerTest#unsupportedCurrency422` | Automated | Both ✅ | `[confirmed]`[^ci-run] | `a3f9c1` CI, 2026-03-19 |
+| AC-3 | Pre-change `NULL` row defaults `USD` | Manual staging run by QA Engineer (`team:payments-qa`) | Manual | Both ✅ | `[confirmed]` | `a3f9c1` staging, 2026-03-19 |
+| AC-4 | Cross-tenant / read-only gets HTTP 403 | `RefundAuthzIT#crossTenantAndReadOnlyDenied` | Automated | ON ✅ | `[confirmed]`[^ci-run] | `a3f9c1` CI, 2026-03-19 |
 
-## Regression surface
-| Consumer (from blast radius) | Check | Result |
-|---|---|---|
-| `billing-web` | contract test | ✅ |
-| Nightly warehouse sync | asked data team to confirm | ⏳ no response since 03-12 |
+## Regression Surface (Blast Radius)
+| Consumer | Check | Result | Confidence |
+|---|---|---|---|
+| `billing-web` | Consumer contract test (`BillingWebContractTest`) | ✅ Pass | `[confirmed]`[^ci-run] |
+| `team:consumer-d` warehouse sync | Compatibility confirmation requested 2026-03-12 | ⏳ No reply | `[unverified]` |
 
-## Non-functional
-Cite `nfr-validation` — do not duplicate its table. If it has not run: "not yet measured — run `nfr-validation`."
+## External Verification Packs (Non-Functional & AI)
+- **NFRs:** Handled by `nfr-validation` (appended below as `## NFR validation`; do not duplicate table here).
+- **AI / Agent checks:** Not applicable (no LLM or agent steps in scope).
 
-## Gap list
+## Gap list *(Unified — `verification-plan`, `test-data-strategy`, and `nfr-validation` append rows here)*
+| # | Source | Unverified Condition | Why | To Close | Detectable if Wrong? |
+|---|---|---|---|---|---|
+| G-1 | `verification-plan` | `team:consumer-d` strict JSON parser compatibility | No response since 2026-03-12 | Escalate via `team:delivery-lead` or test consumer stub | **Partly** — consumer DLQ / 4xx |
+| G-2 | `test-data-strategy` | Behavior at 40M-row prod volume | Staging holds 12k rows (`/03c-test-data.md`) | DBA `EXPLAIN` + 5% canary (`nfr-validation`) | Yes — APM p95 alert (<5m) |
+| G-3 | `test-data-strategy` | Pre-2019 cold-archive ledger refunds | Archive schema excluded in R1 (`/03c-test-data.md`) | Out of scope for R1; track for Phase 2 | **No (silent)** if legacy archive queried |
 
-| # | Unverified | Why | To close | Detectable if wrong? |
-|---|---|---|---|---|
-| 1 | AC-4 — refund in daily report | Report runs nightly; no staging schedule | Trigger report manually in staging — 1h | **No** — silently wrong figures until month-end |
-| 2 | Prod-volume latency | No prod-scale load environment | Load test env, or staged rollout with monitoring | Yes — p95 dashboard, minutes |
-| 3 | Warehouse sync compatibility | Data team unresponsive | Escalate, or test in staging against a sync copy | **No** — fails next daily run |
+## Evidence Quality Notes
+- Inspected assertions in all 3 automated tests; mutated `RefundService.java:91` locally to confirm `AC-1` fails red, then reverted cleanly.
 
-## Evidence quality notes
-<Tests whose assertions are weaker than their names suggest; manual checks that are now stale.>
+## Related concepts
+- Requirements: [03-requirements.md](/03-requirements.md) · Test data: [03c-test-data.md](/03c-test-data.md)
+- Attested verification script: `/references/verify-refund-currency.sql` (`type: Attested Computation`)
+- Next: `nfr-validation`, `release-readiness`
+
+[^ci-run]: CI run #4192 (`./gradlew test`, 206 passing) on `payments-api@a3f9c1` (2026-03-19).
 ```
 
 ## Common traps
 
-**Starting from the tests.** Produces a complete-looking document with the gaps invisible. Always start from the criteria.
-
-**"Unit tests" as evidence.** Name the test, or it isn't evidence.
-
-**Trusting a test by its name.** Read the assertions. `shouldRejectInvalidInput` that only asserts no-exception verifies nothing.
-
-**Counting a stale manual check.** Performed against a three-week-old build in an environment that has since changed, it proves very little. Record the date and revision.
-
-**Treating an unmeasurable NFR as a pass.** It's a gap. Record it and let the release decision weigh it.
-
-**Ignoring the regression surface.** Half of verification is "did anything else break," and the suite can't see cross-repo consumers.
-
-**Rounding up.** Six of seven is six of seven.
-
-**Burying the gap list.** It's the output. Put it where it will be read.
+- **Starting from the test suite instead of the criteria**, or accepting "unit tests" without naming exact tests and reading assertions.
+- **Forgetting to import `03c-test-data.md` unrepresented limits** into `## Gap list` or creating a second duplicate Gaps section alongside `nfr-validation`.
+- **Testing only `flag=ON`** without verifying `flag=OFF` rollback safety, or rounding 6/7 criteria up to "done."

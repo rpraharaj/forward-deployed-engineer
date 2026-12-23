@@ -14,8 +14,15 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKS = sorted(p.name for p in ROOT.glob("fde-*") if (p / "skills").is_dir())
 STARTER = {"fde-orient", "context-strategy", "repo-recon", "requirements-to-spec",
            "feasibility-probe", "trace-the-flow", "blast-radius", "stakeholder-brief"}
+CORE_DISCOVERY = {"fde-orient", "access-and-onboarding", "ownership-map", "knowledge-interview",
+                  "workflow-discovery", "use-case-selection", "requirements-to-spec",
+                  "outcome-measurement", "adoption-plan", "stakeholder-brief",
+                  "escalation-and-renegotiation"}
+CORE_DISCOVERY_ONLY = {"workflow-discovery", "use-case-selection", "outcome-measurement", "adoption-plan"}
 PROFILES = {
     "starter": ["fde-core"],
+    "core-delivery": ["fde-core"],
+    "core-discovery": ["fde-core"],
     "core": ["fde-core"],
     "enterprise": ["fde-core", "fde-data", "fde-platform", "fde-migration", "fde-operate"],
     "ai-delivery": ["fde-core", "fde-ai"],
@@ -180,7 +187,15 @@ def run(args):
         return int(not hits)
     if args.list:
         for name, packs in PROFILES.items():
-            print(f"{name}: {', '.join(sorted(STARTER) if name == 'starter' else packs)}")
+            if name == "starter":
+                summary = ", ".join(sorted(STARTER))
+            elif name == "core-discovery":
+                summary = ", ".join(sorted(CORE_DISCOVERY))
+            elif name == "core-delivery":
+                summary = "fde-core minus " + ", ".join(sorted(CORE_DISCOVERY_ONLY))
+            else:
+                summary = ", ".join(packs)
+            print(f"{name}: {summary}")
         for pack in PACKS:
             print(f"{pack}: " + ", ".join(n for n, p in skills.items() if p.parent.parent.name == pack))
         return 0
@@ -194,7 +209,13 @@ def run(args):
     aliases = {n: "fde-" + n for n in skills if not n.startswith("fde-")} if args.namespace else {}
     sources = {"_shared": ROOT / "fde-core/skills/_shared"}
     for name, src in skills.items():
-        if src.parent.parent.name not in packs or (args.profile == "starter" and name not in STARTER):
+        if src.parent.parent.name not in packs:
+            continue
+        if args.profile == "starter" and name not in STARTER:
+            continue
+        if args.profile == "core-discovery" and name not in CORE_DISCOVERY:
+            continue
+        if args.profile == "core-delivery" and name in CORE_DISCOVERY_ONLY:
             continue
         key = aliases.get(name, name)
         if key in sources:

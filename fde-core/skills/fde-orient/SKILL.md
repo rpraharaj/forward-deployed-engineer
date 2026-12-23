@@ -1,6 +1,6 @@
 ---
 name: fde-orient
-description: "Open a new engagement as a forward deployed engineer - establish what you have actually been asked to do, classify the engagement type, set up the .fde workspace, and produce a sequenced plan of which skills to run. Use when starting at a new client, joining an unfamiliar team, being assigned to a project you know nothing about, or when someone says \"I've been dropped into X and don't know where to start\". Also use when an engagement changes shape mid-flight (an enhancement turns into a rescue, scope shifts, the sponsor changes) and the original plan no longer fits. Scope note - this opens an engagement once, at the start. It is not the skill for a specific technical question inside an engagement already underway: sizing a change is feasibility-probe, mapping a codebase is repo-recon, getting access is access-and-onboarding."
+description: "Open or re-orient a forward deployed engineering engagement by checking workspace candidates, classifying the engagement archetype, recording non-goals and data/AI policy, initializing the OKF v0.3 bundle, and sequencing the next 3-5 installed skills. Use when starting at a new client, joining an unfamiliar codebase, or when engagement scope shifts mid-flight. Not for active outages (incident-triage), codebase mapping (repo-recon), or sizing changes (feasibility-probe)."
 ---
 
 # FDE Orient
@@ -9,32 +9,22 @@ The front door to an engagement. Everything else in the portfolio reads the char
 
 ## Why this exists
 
-The most expensive mistakes an FDE makes are made in the first week, before anyone knows enough to catch them: solving the stated ask instead of the real problem, mapping a system nobody needed mapped, or committing to a date before knowing what the code looks like. Those mistakes are cheap to prevent and very expensive to unwind — by the time they surface you've spent your credibility budget on the wrong thing.
+The most expensive FDE mistakes happen in week one: solving the stated ask instead of the real problem, mapping the wrong system, or committing before reading the code. Spending thirty minutes establishing facts, constraints, archetype, and workspace leaves a durable OKF charter every later skill reads instead of re-deriving.
 
-This skill exists to spend thirty minutes establishing what is actually going on, and to leave a written charter that later skills read instead of re-deriving.
+## When this applies / when it doesn't
 
-## When this applies
-
-- Starting at a new organization, client, or team
-- Assigned to a project or system you don't know
-- An engagement changes character and the plan no longer fits
-- You're several days in and realize nobody wrote down what "done" means
-
-## When it doesn't
-
-- A single well-defined task inside a system you already know — just do the task
-- An active production incident. Run `incident-triage`; orient afterwards if you're staying.
-- The charter already exists and is current. Read it and continue.
+**Applies:** Starting at a new organization/team; dropped into an unfamiliar project; engagement shifts mid-flight (e.g., enhancement becomes rescue); nobody wrote down what "done" means.
+**Does not apply:** Small well-defined task in a familiar repo; active production incident (run `incident-triage`, orient afterward); current charter already exists (read and continue).
 
 ## Prerequisites
 
-None. This is the entry point.
+None (entry point). Read `../_shared/workspace-conventions.md`, `../_shared/okf-conventions.md`, `../_shared/agent-context.md`, `../_shared/stack-detection.md`, and `../_shared/status-template.md` when executing steps 1, 2, and 6.
 
 ## Procedure
 
-### 1. Check for an existing engagement
+### 1. Check for an existing workspace
 
-Resolve the workspace the same way later skills will — see `../_shared/workspace-conventions.md`. Do not assume `.fde/` in the repo root.
+Resolve the workspace using the same rules later skills use (`../_shared/workspace-conventions.md`). Do not assume `.fde/` inside the repo root.
 
 ```bash
 root=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)
@@ -57,181 +47,134 @@ else
 fi
 ```
 
-This only lists candidates. Resolve ambiguity with the user before reading a charter. Verify the selected charter's **Repository** and **Location** against the project and agreed workspace before continuing. For a moved checkout, a conflicting location or an older charter with unclear identity, confirm the match first. Never scan unrelated sibling engagements.
-
-If a charter exists, read it. Decide with the user whether this is a **continuation** (read it, proceed, don't restart) or a **re-orientation** (the engagement changed; supersede the old charter rather than editing it, so the history of what was believed survives).
+This snippet only lists candidates; once the user confirms a new location (including a newly agreed `FDE_WORKSPACE` path), `fde-orient` is the one skill permitted to initialize it in Step 6. Resolve ambiguity before reading any charter, verify **Repository** and **Location**, and never scan unrelated sibling engagements. If a charter exists, confirm whether to **continue** or **re-orient** (mark the old charter `status: deprecated` with `superseded_by`).
 
 ### 2. Infer before you ask
 
-Every question you ask that the filesystem could have answered spends the user's patience for no reason. Gather first:
+Inspect the repo first so you never ask questions the filesystem answers:
 
 ```bash
 pwd && ls -a && git remote 2>/dev/null && git log --oneline -10 2>/dev/null
 ```
 
-Read applicable project instructions (such as `AGENTS.md` or `CLAUDE.md`), `README`, `CONTRIBUTING`, and relevant `docs/`. Use `../_shared/agent-context.md` for the durable working guide. Note what stack is present (see `../_shared/stack-detection.md`) and how active the repository is.
+Read project instructions (`AGENTS.md`, `CLAUDE.md`), `README`, `CONTRIBUTING`, and top docs. Note stack (`../_shared/stack-detection.md`), size, and commit activity.
 
-You are looking for: does a system already exist, is it maintained, how big is it, and does the repository suggest what it does.
+### 3. Ask only the gaps (one batch) & separate stated ask from real problem
 
-### 3. Ask only the gaps
+Skip anything already answered and batch remaining gaps: (1) exact stated ask (redacting restricted details), (2) requester vs actual sponsor, (3) real timing driver (regulation/contract/freeze), (4) observable definition of done and explicit **non-goals**, (5) current access (`access-and-onboarding`), (6) prior attempts/history, and (7) **data & AI handling policy** (what customer data, PII, or code may touch models or leave the environment).
 
-Ask these in **one batch**, not as an interrogation. Skip any you can already answer. If the user doesn't know an answer, that itself is a finding — record it as an open question with an owner.
+Flag stated ask vs suspected real problem in one sentence — do **not** run `requirements-to-spec` here. Sequence `workflow-discovery`, `use-case-selection`, `outcome-measurement`, or `adoption-plan` only when the process, priority, baseline, or end-user rollout is unclear.
 
-1. **What exactly were you asked to do?** Request the original wording with restricted details removed if possible — the original wording carries ambiguity that a paraphrase silently resolves in the wrong direction.
-2. **Who asked, and who is the actual sponsor?** These are frequently different people, and the second one defines success.
-3. **What's driving the timing?** A regulatory date, a contract, a peak-season freeze, and "the manager would like it soon" impose completely different constraints.
-4. **What does done look like?** If nobody can answer this, that is the single most important thing to fix this week.
-5. **What access do you have right now?** Feeds straight into `access-and-onboarding`.
-6. **What's already been tried, and by whom?** Rescue engagements almost always have a history, and repeating a failed approach is a fast way to lose the room.
+### 4. Classify the archetype and route only installed skills
 
-### 4. Flag stated ask vs suspected real problem — do not workshop the spec
+Check the active catalog (including any `fde-` namespace). The **8 Starter skills** are: `fde-orient`, `context-strategy`, `repo-recon`, `requirements-to-spec`, `feasibility-probe`, `trace-the-flow`, `blast-radius`, `stakeholder-brief`. For missing core/pack steps, name the pack to install and substitute the nearest installed core skill rather than inventing a procedure.
 
-Ask yourself, and where it is cheap to ask the user: **what happens if we don't do this?** Record the stated ask with restricted details redacted and, if they differ, one sentence on the suspected real problem.
-
-Do **not** turn this into requirements gathering. Unpacking actors, acceptance criteria, and out-of-scope is `requirements-to-spec`. Orient that spends the sponsor's patience on the spec is why they go quiet when you need them later.
-
-If the current human process is unclear, sequence `workflow-discovery`. If several problems compete, use `use-case-selection` before choosing requirements. For a chosen initiative, establish its business baseline with `outcome-measurement`; use `adoption-plan` when end users must change their daily work. These are conditional paths, not gates on an already-clear small task.
-
-### 5. Classify the archetype
-
-Check the active catalog, including any installed `fde-` namespace. Starter has eight assessment skills. For missing core steps, record the gap and recommend expanding to core. Only name skills that exist. Pack skills are marked; if that pack is not installed, say so and substitute the nearest core skill rather than inventing a procedure.
-
-| Archetype | Pack to install | Characteristic path |
+| Archetype | Pack(s) | Characteristic path |
 |---|---|---|
-| **Brownfield enhancement** | core | `repo-recon` → `requirements-to-spec` → `feasibility-probe` → `trace-the-flow` → `blast-radius` → `characterization-tests` → `safe-change` → `verification-plan` → `deploy-runbook` → `release-readiness` |
-| **Greenfield in an existing org** | core | `repo-recon` *(of the platform)* → `requirements-to-spec` → `nfr-baseline` → `solution-design` → build → `verification-plan` → `deploy-runbook` |
-| **Integration** | **`fde-platform`** | `repo-recon` *(both sides)* → `requirements-to-spec` → `nfr-baseline` → `feasibility-probe` → `blast-radius` → `contract-design` → `integration-adapter` → `verification-plan` → `release-readiness` |
-| **Migration / replatform** | **`fde-migration` + `fde-data` + `fde-operate`** | `repo-recon` → `data-archaeology` → `solution-design` → `refactor-seams` → `verification-plan` → `cutover-plan` → `post-deploy-watch` |
-| **Rescue / stabilization** | **`fde-operate`** | `incident-triage` → `repo-recon` → `ci-forensics` → `verification-plan` → `delivery-plan` *(replan honestly; do not build until it is stable)* |
-| **Assessment only** | core | `repo-recon` → `requirements-to-spec` → `feasibility-probe` → `blast-radius` → `stakeholder-brief` |
-| **Version / EOL upgrade** | **`fde-migration`** | `repo-recon` → `dependency-upgrade` → `blast-radius` → `characterization-tests` → `verification-plan` → `deploy-runbook` *(staged)* |
-| **Data / analytics** | **`fde-data`** | `repo-recon` → `data-archaeology` → `data-pipeline-work` → `test-data-strategy` → `release-readiness` |
-| **COTS / package** | **`fde-platform`** | `repo-recon` *(of platform config)* → `requirements-to-spec` → `cots-configuration` → `change-control-navigation` → `cutover-plan` *(if `fde-migration` is also installed)* |
-| **Decommission** | **`fde-migration`** | `repo-recon` → `decommission-plan` |
-| **Regulatory / audit-driven** | core | `requirements-to-spec` *(from the obligation)* → `feasibility-probe` → `nfr-baseline` → `change-control-navigation` → `release-readiness` |
-| **Spike / PoC** | core | timeboxed `feasibility-probe` → `stakeholder-brief` |
-| **Open problem / opportunity selection** | core | `workflow-discovery` → `use-case-selection` → `outcome-measurement` *(baseline)* → `requirements-to-spec` → `feasibility-probe` |
-| **AI workflow / agent delivery** | **`fde-ai`** | `requirements-to-spec` → `feasibility-probe` → `solution-design` → `ai-evaluation` *(plan)* → `agent-action-safety` *(policy, if actions)* → build → `agent-action-safety` *(test)* → `ai-evaluation` *(candidate)* → `verification-plan` → `release-readiness` |
-| **Field lessons for a shared product** | **`fde-product`** | permitted deployment evidence → `field-to-product` → product-owner decision; accepted work returns to the ordinary delivery path |
-| **Customer prototype** | **`fde-engage`** | `discovery-workshop` if roles disagree → `rapid-prototype` → `customer-demo` → `prototype-to-production` if pursuing a pilot |
-| **Repeat deployment** | **`fde-product`** | `deployment-replication` → `customization-boundary` for differences → target-specific verification and approval |
+| **Brownfield enhancement** | core | `repo-recon` -> `requirements-to-spec` -> `feasibility-probe` -> `trace-the-flow` -> `blast-radius` -> `characterization-tests` -> `safe-change` -> `verification-plan` -> `deploy-runbook` -> `release-readiness` |
+| **Greenfield in existing org** | core | `repo-recon` *(platform)* -> `requirements-to-spec` -> `nfr-baseline` -> `security-architecture-review` -> `solution-design` -> `verification-plan` -> `deploy-runbook` |
+| **Integration** | `fde-platform` | `customer-environment-audit` -> `repo-recon` -> `requirements-to-spec` -> `nfr-baseline` -> `auth-and-identity-integration` -> `contract-design` -> `integration-adapter` -> `verification-plan` -> `release-readiness` |
+| **Migration / replatform** | `fde-migration` + `fde-data` + `fde-operate` | `repo-recon` -> `data-archaeology` -> `business-rule-extraction` -> `solution-design` -> `refactor-seams` -> `historical-data-migration` -> `data-reconciliation` -> `cutover-plan` -> `post-deploy-watch` |
+| **Rescue / stabilization** | `fde-operate` | `incident-triage` -> `post-incident-review` -> `repo-recon` -> `ci-forensics` -> `observability-gap` -> `verification-plan` -> `delivery-plan` |
+| **Assessment / Spike** | core | `repo-recon` -> `requirements-to-spec` -> `feasibility-probe` -> `blast-radius` -> `stakeholder-brief` |
+| **Version / EOL upgrade** | `fde-migration` | `repo-recon` -> `dependency-upgrade` -> `blast-radius` -> `characterization-tests` -> `verification-plan` -> `deploy-runbook` |
+| **Data / analytics** | `fde-data` | `repo-recon` -> `data-archaeology` -> `data-readiness` -> `semantic-modeling` -> `data-pipeline-work` -> `data-reconciliation` -> `test-data-strategy` -> `release-readiness` |
+| **COTS / package** | `fde-platform` | `repo-recon` -> `requirements-to-spec` -> `cots-configuration` -> `change-control-navigation` -> `cutover-plan` |
+| **Decommission** | `fde-migration` | `repo-recon` -> `blast-radius` -> `decommission-plan` |
+| **Regulatory / audit-driven** | core | `requirements-to-spec` -> `feasibility-probe` -> `nfr-baseline` -> `security-compliance-check` -> `change-control-navigation` -> `release-readiness` |
+| **Open opportunity** | core | `workflow-discovery` -> `use-case-selection` -> `outcome-measurement` -> `requirements-to-spec` -> `feasibility-probe` |
+| **AI workflow / agent** | `fde-ai` | `ai-workflow-design` -> `requirements-to-spec` -> `feasibility-probe` -> `solution-design` -> `ai-economics-and-latency` -> `ai-evaluation` -> `ai-red-teaming-and-guardrails` -> `agent-action-safety` -> `verification-plan` -> `release-readiness` |
+| **Customer prototype / pilot** | `fde-engage` | `discovery-workshop` -> `rapid-prototype` -> `customer-demo` -> `prototype-to-production` -> `pilot-design-and-graduation` |
+| **Product / repeat deploy** | `fde-product` | `field-to-product` / `reusable-pattern-extraction` / `deployment-replication` -> `customization-boundary` |
 
-Choose only the relevant procedures within each pack.
+**Supporting skills (insert whenever triggered):**
+- **Core:** `access-and-onboarding` (usually step 1), `context-strategy` (large repos >500 files), `env-bootstrap` (before running/testing), `ownership-map` & `knowledge-interview` (missing owners/tribal context), `git-archaeology` (odd load-bearing code), `estimation` & `delivery-plan` (after feasibility), `nfr-validation` (verify NFRs before release), `security-architecture-review` (pre-build threat/data-flow), `business-rule-extraction` (legacy rules), `enablement-handoff` (from midpoint), `handover-pack` (2 weeks before close), `escalation-and-renegotiation` (early slips/blockers).
+- **Optional packs:** `fde-ai` (`rag-engineering`, `prompt-engineering`, `agent-design`, `human-in-the-loop`, `ai-failure-analysis`); `fde-data` (`db-change-management` for large-table locks); `fde-operate` (`observability-gap`, `post-incident-review`). If no archetype fits, say so explicitly and compose from evidence, blast radius, durable artifacts, and rollback-first principles.
 
-- **`fde-ai`** — use `ai-workflow-design` to divide work between code, models and people before solution design. Use `rag-engineering` for source retrieval, `prompt-engineering` for controlled instruction changes, `agent-design` for tool orchestration and `human-in-the-loop` for an operational review queue. Use `ai-failure-analysis` to isolate a specific erroneous result. Keep acceptance and effect checks separate.
-- **`fde-data`** — use `semantic-modeling` when business definitions conflict and `data-readiness` before relying on a dataset for a new purpose.
-- **`fde-engage`** — use `discovery-workshop` for cross-team decisions. A timeboxed feasibility assessment only needs core. A request to build a runnable experiment calls for `rapid-prototype`.
-- **`fde-product`** — choose `field-to-product` for a decision request, `reusable-pattern-extraction` for a permitted engineering asset and `customization-boundary` for a tenant-specific change.
+### 5. Settle the workspace, initialize OKF v0.3, sequence 3–5 skills, and STOP
 
-These paths show the main stages, not every prerequisite. Before sequencing a stage, read that skill's prerequisites and insert missing required work; do not skip it because it is absent from the table. If an optional pack is unavailable, use the core fallback and record the gap. In particular, without `fde-operate`, keep the watch plan and dated observations in core `deploy-runbook`.
+Agree **location** (`.fde/`, `../<repo>-fde/`, non-dot catalog path like `docs/fde/`, or confirmed `FDE_WORKSPACE`) and **committed vs ignored**. Create the workspace, write `00-engagement.md`, initialize OKF `index.md` and `log.md` (`python3 /path/to/forward-deployed-engineer/scripts/fde-okf.py init <workspace> --title "<Engagement>"`), and initialize `STATUS.md` (`../_shared/status-template.md`) for multi-session work.
 
-Two notes worth carrying: **regulatory work** inverts the usual negotiation — the date is fixed and scope only appears negotiable, so `escalation-and-renegotiation` fires earlier than elsewhere. **COTS work** surprises engineers most: the binding constraint is the vendor's upgrade path, and the right answer is often "don't build that."
+Sequence **only the next 3–5 installed skills** (with `access-and-onboarding` first in core unless access is already verified). Name any missing optional pack without installing tools automatically.
 
-**If no archetype fits, say so.** Compose a path from the four disciplines below and state plainly in the charter that you are improvising. Forcing a bad fit produces a plan that looks authoritative and points the wrong way — worse than an honest gap.
-
-> Every skill applies these regardless of archetype: ground claims in evidence, establish blast radius before changing anything, leave a durable artifact, and draft the way back before going forward.
-
-### 6. Settle the workspace
-
-Two decisions, both easy now and awkward later:
-
-- **Location** — `.fde/` in the repo root by default. Honour `FDE_WORKSPACE` if already set. Some organizations won't accept a new top-level directory; then use `../<repo>-fde/`. Record whichever you chose, and write every later artifact there.
-- **Committed or ignored** — committed artifacts are inheritable and reviewable; ignored ones avoid a hygiene argument with a team you just met. Ask, don't assume.
-
-Then create the workspace and write the charter within the approved scope. If writes are unavailable, return a draft and mark it unsaved. For multi-session work, initialize or refresh `STATUS.md` using `../_shared/status-template.md`. Record the working guide location once known. Draft external communications only unless the action and recipients are explicitly authorized. See `../_shared/workspace-conventions.md`.
-
-### 7. Sequence the work, and name the pack
-
-Produce a short ordered list of the next three to five **installed** skills, each with a reason. Not the whole archetype path — a plan beyond about five steps in an unfamiliar organization is fiction, because step two will change it.
-
-For starter with existing access, go directly to the scoped assessment. If access planning is needed, recommend core before that step. With core, `access-and-onboarding` comes first in almost every engagement, because access lead times are the one constraint you cannot compress later. If it's not first, be able to say why.
-
-If the archetype needs `fde-data`, `fde-migration`, `fde-platform`, `fde-operate`, `fde-product`, `fde-engage`, or `fde-ai`, name the missing pack and ask the user to enable it through the active agent's installation route. Do not assume a particular plugin manager or install tools automatically. The portfolio's README and integration guides describe supported routes; when those files are unavailable, record the pack and installation gap rather than inventing a command.
-
-Do not sequence a pack skill that is not installed. Substitute a core skill and record the gap in the charter.
+**Stop** once the charter (`00-engagement.md`), `index.md`, `log.md`, and `STATUS.md` (if multi-session) are written (or returned as an unsaved draft if writes are unavailable) and the 3–5 step sequence is confirmed. Do not execute `repo-recon`, `requirements-to-spec`, or other downstream skills inside `fde-orient`.
 
 ## Output template
 
-Write to `<workspace>/00-engagement.md` (the location you just decided):
+Write to `<workspace>/00-engagement.md`:
 
-```markdown
-# Engagement charter — <name>
+````markdown
+---
+type: Engagement Charter
+title: Engagement charter — <engagement>
+description: Engagement scope, real problem, non-goals, data/AI policy, archetype, constraints, and next 3-5 skills.
+tags: [charter, orientation, governance]
+status: draft
+generated:
+  by: fde-skills/fde-orient
+  at: "<YYYY-MM-DDTHH:MM:SSZ>"
+sources:
+  - id: repo-check
+    resource: "git log --oneline -10 & README.md"
+    title: Initial repository inspection
+  - id: kickoff
+    resource: "Kickoff brief with Delivery Sponsor (2026-03-02)"
+    title: Stated ask and constraints
+x-fde-engagement: <engagement-slug>
+x-fde-source-revision: <repo>@<short-SHA>
+x-fde-confidence: "Repo stack confirmed; sponsor DoD and freeze dates inferred pending kickoff sign-off"
+x-fde-owner: "team:fde-delivery"
+x-fde-skill: fde-orient
+---
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** draft
-**Source revision:** <repo>@<short SHA>, or "no repository yet"
-**Confidence:** <what here is established vs. still assumed>
+# Engagement charter — <engagement>
 
-## Workspace
-- **Repository:** <approved project identifier, e.g. team/repo, or no repository yet>
-- **Location:** <resolved directory relative to repository root or agreed external location>
-- **Committed to VCS:** yes | no
-- **Decided by:** <who, when>
-- **Working guide:** <agreed path, or pending>
-- **Allowed actions and stop point:** <current boundaries including communication>
-- **Packs needed:** core | + `fde-data` | + `fde-migration` | + `fde-platform` | + `fde-operate` | + `fde-product` | + `fde-engage` | + `fde-ai`
+## Executive verdict
+**Archetype:** Brownfield enhancement (`core` + `fde-data` recommended) `[confirmed]`[^repo-check]. Stated ask is multi-currency refunds; real problem is manual FX desk bottlenecks causing 48h settlement delays `[inferred]`[^kickoff]. Immediate priority is access (`00b-access.md`) and codebase mapping.
 
-## The ask
-**As stated:** <preserve wording, redact restricted details>
-**Requested by:** <name, role>
-**Sponsor:** <name, role — the person whose problem this is>
+## Workspace & governance
+- **Repository:** `<org>/<repo>` (or `no repository yet`) · **Location:** `.fde/` · **VCS:** ignored (agreed 2026-03-02)
+- **Working guide:** `./repo-guide.md` · **OKF bundle:** initialized (`index.md`, `log.md`, `STATUS.md`)
+- **Packs needed:** `core` (installed); recommend `+ fde-data` for `db-change-management`
+- **Allowed actions & stop point:** Read-only recon and workspace drafts; external sends and repo edits require explicit authorization.
 
-## The real problem
-<What breaks if this isn't done. Where this differs from the stated ask, say so explicitly.>
+## The ask, real problem, non-goals & definition of done
+- **Stated ask:** Add EUR/GBP refund support to `billing-service` (requested by Eng Lead `team:payments-eng`; sponsor: VP Payments `team:sponsor`).
+- **Real problem:** FX refunds require manual spreadsheet calculations and miss 24h SLA `[inferred]`[^kickoff].
+- **Non-goals:** Replacing the core ledger, adding non-EU currencies, or rewriting nightly FinOps batch jobs.
+- **Definition of done:** Automated EUR/GBP refunds live behind flag with zero settlement variance over 2 pilot weeks (`[unverified]` — sponsor to confirm).
 
-## Definition of done
-<Observable conditions. If unknown, say so and name who must decide.>
+## Data & AI handling policy
+- No raw production PII, cardholder data, or secrets in workspace artifacts or prompts; use synthetic fixtures (`test-data-strategy`) and approved model gateway only.
 
-## Archetype
-**<archetype>** — <why this one fits>
-
-## Constraints
-| Constraint | Detail | Source |
+## Constraints & stakeholders
+| Constraint / Role | Detail / Interest | Source / Confidence |
 |---|---|---|
-| Deadline | | |
-| Freeze / release window | | |
-| Compliance regime | | |
-| Team availability | | |
-| Environment / access limits | | |
-
-## Stakeholders
-| Name | Role | Interest | Consulted or informed |
-|---|---|---|---|
+| Target window | Quarter-end close freeze late March | `[inferred]`[^kickoff] |
+| Compliance | SOX audit trail + SoD deployers | `[confirmed]`[^kickoff] |
+| Delivery Sponsor (`team:sponsor`) | Consulted/approver on scope & DoD | Kickoff |
+| Eng Lead (`team:payments-eng`) | Consulted on architecture & reviews | Kickoff |
 
 ## History
-<What's been tried, by whom, why it didn't land. Rescue engagements: fill this in properly.>
+Prior attempt in Q4 stalled on unverified FinOps ETL schema coupling `[inferred]`[^kickoff].
 
-## Open questions
-| # | Question | Who can answer | Blocking? |
-|---|---|---|---|
+## Planned sequence (next 3–5 installed skills)
+1. `access-and-onboarding` — front-load DB/PAM/egress lead times
+2. `context-strategy` — set exploration budget (repo >500 files)
+3. `repo-recon` — map `billing-service` boundaries and integration surface
+4. `requirements-to-spec` — convert stated ask into testable acceptance criteria
 
-## Assumptions
-<Each one is a thing that, if wrong, changes the plan. Tag confidence.>
+## Gaps and unknowns
+- Sponsor sign-off on exact DoD thresholds and Q2 freeze dates is `[unverified]` — owner: Delivery Sponsor (`team:sponsor`).
+- Whether `fde-data` pack can be enabled for `db-change-management` is `[unverified]`.
 
-## Planned sequence
-1. `<skill>` — <why>
-2. ...
-
-## Log
-| Date | Change |
-|---|---|
-| <date> | Charter created |
-```
+## Related concepts
+- [Workspace index](./index.md)
+- [Access register](./00b-access.md)
+````
 
 ## Common traps
 
-**Accepting the stated ask at face value.** The person briefing you is often relaying someone else's request. Flag the difference in one sentence; do not run `requirements-to-spec` inside this skill.
-
-**Sequencing a pack skill that is not installed.** The plan then names a procedure the session cannot load. Install the pack, or substitute a core skill and say so.
-
-**Interrogating on day one.** Six batched questions read as competence; twenty sequential ones read as an audit. Infer everything you can first.
-
-**Over-planning.** A twelve-step plan in an organization you've known for two hours is theatre. Three to five steps, then re-plan.
-
-**Skipping the charter because it feels like overhead.** It is thirty minutes that later skills read instead of re-deriving, and it is the artifact that protects you when someone says in week six that the goal was always something else.
-
-**Mistaking a rescue for an enhancement.** The most common misclassification. Signals: a date that's already slipped, a team that answers carefully, a predecessor nobody names, "it mostly works." Classify it as a rescue and the plan changes fundamentally — stabilize and re-plan honestly before building anything.
-
-**Forcing an archetype.** If it doesn't fit, say it doesn't fit.
+- **Running `requirements-to-spec` or `repo-recon` inside `fde-orient`** instead of stopping cleanly after the charter.
+- **Sequencing uninstalled pack skills** without naming the missing pack and core fallback.
+- **Mistaking a rescue for an enhancement** or **omitting Non-Goals and Data/AI Handling Policy**.

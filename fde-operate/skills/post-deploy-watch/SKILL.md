@@ -1,169 +1,162 @@
 ---
 name: post-deploy-watch
-description: Define and execute the observation window after a release - smoke checks, the specific metrics that would show this change broke something, how long to watch, and pre-agreed rollback triggers - converting "seems fine" into a recorded verification. Use immediately after any non-routine deploy, during a staged or percentage rollout, or when a change shipped with unverified items that were accepted as residual risk. A deploy is not done when the pipeline goes green; it is done when the observation window closes without incident.
+description: "Plan and execute the post-release observation window—canary-vs-baseline checks, bake-time gates, prod-safe synthetic smokes, business metrics, and pre-agreed rollback triggers—turning 'seems fine' into recorded verification. Use immediately after a non-routine deploy, during staged rollouts, or when shipping accepted residual risk. Not for active outage containment (incident-triage), adding missing telemetry (observability-gap), or pre-deploy sign-off (release-readiness)."
 ---
 
 # Post-deploy watch
 
-The part after the pipeline goes green.
+The verification work that starts the moment the pipeline turns green.
 
 ## Why this exists
 
-Deployment is treated as complete when the pipeline succeeds. That's the moment the change starts being tested by reality, not the moment it finishes.
+Treating a green deploy pipeline as "done" causes two classic failures: nobody watches and a subtle defect surfaces days later when its link to the deploy is cold, or someone glances at a dashboard and declares it "fine"—a feeling indistinguishable from not looking.
 
-Two specific failures follow from stopping there. The first: nobody watches, the change degrades something subtly, and it's found days later by a customer or a month-end report — by which point the connection to the deploy is lost and diagnosis starts from scratch. The second: someone does watch, sees nothing alarming, and declares it fine — which is a feeling, not a verification, and it's indistinguishable from not having watched.
-
-This skill exists to close the loop that `release-readiness` opened. Every item accepted as residual risk was accepted on the understanding that it would be detectable. This is where that promise is kept.
+This skill closes the loop opened by `release-readiness` *(if `fde-core` is installed)*: every accepted residual unknown becomes a concrete watch item with a baseline, a window, an owner, and a pre-agreed stop/rollback trigger.
 
 ## When this applies
 
-- Immediately after any non-routine deploy
-- During a staged or percentage rollout
-- A change shipped with accepted residual risk
-- The first production run of anything new
+- Immediately after any non-routine production deploy
+- During a staged, canary, or percentage rollout
+- When a change shipped with accepted residual risk or first-time production paths
 
 ## When it doesn't
 
-- Routine low-risk deploys in a mature pipeline with good alerting
-- Something has already broken — that's `incident-triage`
-- Non-production environments
+- Something is already broken in production — use `incident-triage` *(if `fde-core` is installed)*
+- Telemetry, alerts, or trace propagation are missing — use `observability-gap`
+- Deciding whether a release is safe to ship before deploy — use `release-readiness` *(if `fde-core` is installed)*
+- Routine low-risk deploys in a mature pipeline with automated canary gates
 
 ## Prerequisites
 
-Use `FDE_WORKSPACE` if set. Stop if unavailable. Otherwise check only the repository root's `.fde/` and exact `../<repo-name>-fde/`. If both exist, ask before reading. Verify charter Repository and Location before use and confirm any mismatch. If neither exists, use core `fde-orient` or request an agreed workspace if core is absent; do not create a second workspace. All artifact paths below use that location. Follow core workspace conventions for headers; preserve existing sections when appending.
+**Workspace & OKF v0.3 conventions (standalone):** Use `FDE_WORKSPACE` if set (stop if unavailable); otherwise check only `.fde/` at the repo root and `../<repo-name>-fde/` (if both exist, ask before reading; verify charter Repository and Location; if neither exists, run `fde-orient` if `fde-core` is installed or agree a workspace—never create a second one). Emit valid OKF v0.3 YAML frontmatter (`type`, `title`, `description`, `tags`, `status` including `deprecated` + `superseded_by` when replacing, `generated`, `sources`, `x-fde-engagement`, `x-fde-source-revision`, `x-fde-confidence`, `x-fde-owner`, `x-fde-skill`), preserve existing sections and unknown `x-*` keys on updates, tag non-trivial claims inline with `[confirmed]`/`[inferred]`/`[unverified]` plus `[^src]` footnotes, keep artifacts role-first and free of secrets or personal PII (`team:<role>`, approved reviewer IDs), and treat outputs as drafts requiring explicit authorization before live changes or external sends.
 
-- `<workspace>/08-release-readiness.md` — **the residual unknowns are your watch list**
-- `<workspace>/runbooks/deploy-*.md` — rollback triggers and procedure
-- `<workspace>/03b-nfrs.md` — the targets you're watching against
+**Appended-artifact header rule:** If `<workspace>/runbooks/deploy-<change>.md` already exists, preserve all prior sections and unknown `x-*` keys, refresh `generated.at` and `sources`, and append `## Post-deploy watch` with its own UTC timestamp and revision. If no deploy runbook exists yet, create `<workspace>/runbooks/deploy-<change>.md` with full valid OKF v0.3 frontmatter (`type: Runbook`) before writing the watch record.
+
+- `<workspace>/08-release-readiness.md` *(optional)* — residual unknowns become watch items
+- `<workspace>/runbooks/deploy-<change>.md` *(optional)* — pre-agreed rollback triggers and decider
+- `<workspace>/03b-nfrs.md` *(optional)* — SLO and latency targets
 
 ## Procedure
 
-### 1. Derive the watch list from the residual unknowns
+### 1. Derive the watch list from residual unknowns and downstream risks
 
-The connection that makes this skill work. `release-readiness` produced a list of things that were unverified but accepted because they were judged detectable. **Each one is a watch item**, and the watch is where "detectable" gets tested.
+Every residual unknown accepted before release becomes an explicit watch item: state what the pessimistic failure looks like and where it appears. Always watch four layers:
+1. **Golden technical signals:** error rate, p95/p99 latency, throughput, saturation.
+2. **Primary business KPI:** conversion, refund success rate, settlement match—healthy technical dashboards routinely hide halved business outcomes.
+3. **Downstream & infrastructure health:** queue oldest-message age & **DLQ inflow**, **DB lock waits / replication lag / connection pools**, and **RUM / client-side error rates** (browser JS or mobile crash spikes).
+4. **Accepted residual unknowns** from release sign-off.
 
-For each: what specifically would you see if the pessimistic case is true, and where would you see it?
+### 2. Use canary-vs-baseline comparison and explicit bake-time gates
 
-Add the standard set: error rate, latency, throughput, and the specific business metric this change touches.
+Capture pre-deploy normal + peak baselines, and during staged rollouts **compare canary cohort vs stable baseline simultaneously**—same-window cohort comparison eliminates diurnal/weekly traffic noise that makes single-line charts ambiguous.
 
-**The business metric matters most and is most often omitted.** A refund change that leaves error rates and latency untouched while quietly halving the refund success rate is a serious incident with a perfectly healthy technical dashboard. Watch the thing the change was about.
+Gate promotion with explicit bake times (adapt to traffic volume):
+- **1% (canary)** → bake 15–30 min (immediate crashes, 5xx, smoke pass)
+- **10%** → bake 30–60 min (tail latency, downstream lag, DB locks)
+- **50%** → bake 1–2 h across a load peak (resource saturation, RUM, business KPI parity)
+- **100%** → passive watch matched to slow failure modes (leaks, batch, reconciliation)
 
-### 2. Establish the baseline before you need it
+### 3. Run prod-safe synthetic smokes immediately
 
-Capture the normal range **before** deploying, or immediately after. Someone watching a dashboard without knowing normal cannot tell 40 errors per minute from a problem.
+Verify real behavior within minutes of deploy—not just pod health. Use **prod-safe synthetic markers**: a dedicated test tenant, idempotent/self-reversing probe, or flagged dry-run header so smokes **never pollute financial ledgers, customer emails, analytics, or external partner feeds**. If the feature is dark-launched behind a 0% flag, smoke the *existing* path to prove shared code did not regress.
 
-Note the daily and weekly shape too. A metric that always dips at 14:00 will produce a false alarm from anyone who doesn't know that, and a false rollback is expensive in a different way.
+### 4. Match observation window to failure mode and name the handover
 
-### 3. Smoke check immediately, on the real thing
-
-Within minutes of deploying, verify the change actually works in production — not that the pods are healthy, but that the behavior is right.
-
-Exercise the specific path that changed, with a real request where it's safe to do so. `deploy-runbook` should already name this step.
-
-Where the change is behind a flag at zero percent, the smoke check is that the *old* path still works. That's a real check and it's routinely skipped, on the assumption that a disabled feature can't break anything — which is untrue when the deploy also changed shared code.
-
-### 4. Set the window by how the failure would appear
-
-Not an arbitrary "watch for an hour." Match the window to the failure mode:
-
-| Failure mode | Window |
+| Failure mode | Minimum window |
 |---|---|
-| Immediate errors | Minutes |
-| Latency or resource degradation | 1–2 hours, through a load peak |
-| Leak — memory, connections, file handles | Hours to days |
-| Batch or scheduled job | Until the next run completes |
-| Weekly or monthly process | Until it runs — days or weeks |
-| Data correctness | Until reconciliation runs |
+| Immediate errors / contract breaks | 15–30 minutes |
+| Latency, DB locks, or saturation | 1–2 hours through a traffic peak |
+| Memory / connection / handle leaks | 24–72 hours |
+| Scheduled batch or reconciliation job | Until next run completes and ties out |
 
-The long ones are what people get wrong. A change affecting a month-end process is not verified until month-end, and saying so is the honest position. Record it as an open watch item with a date and an owner rather than closing the deploy as complete.
+Assign a named role (`team:<role>`) per window. If the window crosses shift end, explicitly hand over triggers and runbook to on-call—an unhanded-over watch silently stops when you close your laptop.
 
-### 5. Name who is watching, and make sure they know
+### 5. Enforce pre-agreed triggers—and distinguish rollback vs fix-forward
 
-A watch with no name doesn't happen. State who, until when, and what they do if they see something.
+Execute rollback triggers as pre-agreed; never renegotiate thresholds downward under pressure ("it looks like it's recovering").
 
-If the window extends beyond your working day, hand it over explicitly — to on-call, with the trigger conditions and the runbook. An unhanded-over watch ends when you close your laptop, and everyone assumes otherwise.
+**Rollback vs fix-forward escalation bridge:** Before rolling back, check whether any **non-reversible step** has already executed (destructive DB migration, external webhook/email emitted, incompatible state written). If reversible, execute the runbook rollback. If non-reversible, **freeze rollout promotion immediately, escalate to `incident-triage` *(if `fde-core` is installed)*, and coordinate fix-forward or compensating containment** with the designated release authority.
 
-### 6. Use the pre-agreed triggers, and don't renegotiate them live
+### 6. Record the outcome and close or carry forward unknowns
 
-`deploy-runbook` defined rollback triggers with thresholds and a named decider. Use them as written.
+Document observed metrics with numbers, close resolved residual unknowns as `[confirmed]`, and carry any long-horizon open items (e.g., month-end recon) into `handover-pack` *(if `fde-core` is installed)*. After stability holds, hand business impact attribution to `outcome-measurement` and usage tracking to `adoption-plan` *(if `fde-core` is installed)*.
 
-The temptation under pressure is to reinterpret — "it's above the threshold but it looks like it's coming down." That's exactly the reasoning the thresholds were set in advance to prevent, because judgment degrades when you're invested in the change having worked.
-
-Where a threshold turns out to be wrong, note it for next time and follow it now.
-
-### 7. Record the outcome
-
-Close the loop in writing, however briefly.
-
-- What was watched, over what window
-- What the metrics actually did, with numbers
-- Which residual unknowns are now resolved, and which remain open
-- Anything surprising, even if it didn't trigger anything
-
-That third point is the substance. `release-readiness` accepted specific risks; this is where they get closed or carried forward. An unresolved item that nobody carried forward is one that quietly became permanent — and it belongs in `handover-pack` under open risks if it's still open when you leave.
-
-After release health is established, core `outcome-measurement` compares business results with the original baseline and its attribution limits. Core `adoption-plan` handles low successful use or a return to old workarounds. Stable metrics alone do not establish business benefit or adoption.
+**Stop** when the active rollout window closes (all rings promoted or rolled back/escalated), observed metrics and smoke checks are logged, and every residual unknown is either closed or explicitly handed over with an owner and date.
 
 ## Output
 
-Append to the deploy runbook, or `<workspace>/runbooks/deploy-<change>.md`:
+Append to (or initialize with OKF v0.3 frontmatter) `<workspace>/runbooks/deploy-<change>.md` (`type: Runbook`):
 
-```markdown
+````markdown
+---
+type: Runbook
+title: Deploy & Post-Deploy Watch — Multi-Currency Refunds
+description: Staged rollout gates, canary-vs-baseline verification, prod-safe smokes, and rollback triggers for multi-currency refunds.
+tags: [deployment, post-deploy-watch, canary, runbook]
+status: rehearsed
+generated:
+  by: fde-skills/post-deploy-watch
+  at: "2026-04-12T18:30:00Z"
+sources:
+  - id: readiness
+    resource: "/08-release-readiness.md"
+    title: "Release readiness & accepted residual risks"
+  - id: telemetry
+    resource: "metrics://prod/refunds/2026-04-12T14:00Z-18:00Z"
+    title: "Production canary vs baseline telemetry snapshot"
+x-fde-engagement: payments-modernization
+x-fde-source-revision: payments-svc@e4b91a2
+x-fde-confidence: "1%→100% canary parity and smokes [confirmed]; month-end settlement recon [unverified] until 2026-04-30."
+x-fde-owner: "team:payments-sre"
+x-fde-skill: post-deploy-watch
+---
+
 ## Post-deploy watch
 
-**Deployed:** <date, time> · **Watcher:** <name> · **Window:** 2h active, 7d passive
-**Handover:** on-call from 18:00, triggers briefed ✅
+**Executive verdict:** Multi-currency refund rollout progressed `1% → 10% → 50% → 100%` across 4 hours with zero rollback triggers tripped `[confirmed]`[^telemetry]. Canary matched baseline across error rate, p95 latency, DB locks, DLQ, and RUM; one long-horizon residual unknown (month-end recon) remains open under `team:finance-ops` until 2026-04-30.
 
-### Baseline (captured pre-deploy)
-| Metric | Normal | Peak-hour normal |
-|---|---|---|
-| `refund_errors` | 1/min | 3/min |
-| Refund p95 | 0.7s | 0.9s |
-| Refund success rate | 99.4% | 99.2% |
-
-### Smoke check
-| # | Check | Expect | Result | Time |
-|---|---|---|---|---|
-| 1 | EUR refund end to end | currency stored, correct amount | ✅ | 14:12 |
-| 2 | Legacy GBP refund unaffected | unchanged behavior | ✅ | 14:14 |
-
-### Watch items — from residual unknowns
-| # | From | Watching | Result |
-|---|---|---|---|
-| 1 | Prod-volume latency unmeasured | p95 through the 16:00 peak | ✅ 0.94s, within target |
-| 2 | Team D consumer compatibility | their 4xx rate | ✅ no change over 7d |
-| 3 | **Month-end reconciliation** | recon job output | ⏳ **open until <date>** — owner <name> |
-
-### Observed
-| Time | Metric | Value | Note |
-|---|---|---|---|
-| 14:30 | errors | 1/min | baseline |
-| 16:00 | p95 | 0.94s | peak, within target |
-| 18:00 | success rate | 99.4% | unchanged |
-
-### Outcome
-**Resolved:** unknowns 1 and 2 — both now `[confirmed]`.
-**Still open:** unknown 3, cannot resolve until month-end. Carried to `09-handover.md`.
-**Surprises:** none.
-**Rollback triggers:** none reached.
+```mermaid
+flowchart LR
+  G1["1% Canary (20m)"] --> G2["10% (45m)"] --> G3["50% Peak (90m)"] --> G4["100% + Passive"]
+  G1 & G2 & G3 -- "Trigger Tripped" --> Rev{"Reversible?"}
+  Rev -- Yes --> RB["Execute Runbook Rollback"]
+  Rev -- No --> Esc["Freeze Promotion → incident-triage (Fix-Forward)"]
 ```
+
+### Canary vs baseline & downstream signals (50% peak window, 15:30–17:00 UTC)
+| Signal | Baseline Cohort | Canary Cohort | Target / Trigger | Verdict |
+|---|---|---|---|---|
+| 5xx error rate | 0.08% | 0.09% | < 0.5% `[confirmed]`[^telemetry] | ✅ Pass |
+| Refund p95 latency | 0.72s | 0.76s | < 1.0s `[confirmed]`[^telemetry] | ✅ Pass |
+| Refund success rate (KPI) | 99.4% | 99.4% | ≥ 99.0% `[confirmed]`[^telemetry] | ✅ Pass |
+| DLQ inflow / DB lock wait | 0 / 12ms | 0 / 14ms | 0 / < 100ms `[confirmed]`[^telemetry] | ✅ Pass |
+| RUM checkout JS errors | 0.02% | 0.02% | < 0.1% `[confirmed]`[^telemetry] | ✅ Pass |
+
+### Prod-safe synthetic smoke checks
+| # | Check | Isolation Marker | Expected | Result (UTC) |
+|---|---|---|---|---|
+| 1 | EUR refund end to end | `tenant=synth-canary` (excluded from ledger/email) | Currency stored, reversed cleanly | ✅ 14:12 |
+| 2 | Legacy GBP refund path | `tenant=synth-canary` | Unchanged behavior | ✅ 14:15 |
+
+### Residual unknowns disposition
+| # | Residual Unknown | Watch Target | Outcome / Owner |
+|---|---|---|---|
+| 1 | Peak-load DB contention | DB lock wait & p95 at 16:00 UTC peak | Resolved `[confirmed]`[^telemetry] |
+| 2 | Month-end FX settlement | Settlement batch tie-out | ⏳ Open until 2026-04-30 (`team:finance-ops`) |
+
+## Gaps and unknowns
+- Month-end FX settlement job has not yet run on EUR records `[unverified]`[^readiness] — owner: `team:finance-ops`, due 2026-04-30.
+
+## Related concepts
+- [Release readiness](/08-release-readiness.md)
+- [Observability gaps](/07c-observability.md)
+- [Handover pack](/09-handover.md)
+````
 
 ## Common traps
 
-**Treating pipeline-green as done.** That's when reality starts testing it.
-
-**"Seems fine" as verification.** Indistinguishable from not having looked.
-
-**Watching without a baseline.** You can't tell 40 errors/min from a problem.
-
-**Only watching technical metrics.** A change that halves the success rate with healthy error rates and latency is a serious incident with a clean dashboard.
-
-**An arbitrary window.** Match it to how the failure would appear — leaks take days, month-end takes a month.
-
-**No named watcher.** It doesn't happen.
-
-**Not handing over at end of day.** The watch silently ends and everyone assumes otherwise.
-
-**Renegotiating triggers under pressure.** Exactly what setting them in advance was for.
-
-**Not closing the loop on residual unknowns.** They quietly become permanent, and nobody carries them into the handover.
+- **Comparing post-deploy metrics only to "earlier today" without a concurrent baseline cohort.** Diurnal dips look like regressions and spikes hide real bugs.
+- **Running live production smokes without synthetic isolation.** Pollutes accounting ledgers, sends real customer emails, and corrupts KPIs.
+- **Blindly rolling back after a non-reversible step.** Escalate to `incident-triage` and fix forward when schema or external side effects cannot rewind safely.
+- **Watching only backend 5xx/latency.** Missed DLQ spikes, DB lock waits, RUM client crashes, and halved business KPIs happen behind green backend dashboards.
+- **Ending the watch when you log off.** Explicitly hand over multi-hour and multi-day windows to on-call with written triggers.

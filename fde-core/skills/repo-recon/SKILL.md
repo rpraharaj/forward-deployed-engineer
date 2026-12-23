@@ -1,264 +1,227 @@
 ---
 name: repo-recon
-description: Build a breadth-first map of an unfamiliar codebase in a bounded amount of time - entry points, module boundaries, persistence and integration surface, churn hotspots, test topology, config surface, and landmines - then write it up as a durable system map plus a durable working guide. Use when dropped into a codebase you do not know, when asked "help me understand this repo", when you need to know where a change would land before committing to anything, or when inheriting a system whose original authors have left. Deliberately maps the territory rather than exploring any one region deeply. Run before feasibility-probe or trace-the-flow. Do not use when a current system map already exists, or when the user is asking you to implement a change.
+description: "Build a breadth-first system map (02-system-map.md) and reusable working guide for an unfamiliar codebase — entry points, module boundaries, data/integrations, churn hotspots, test topology, config, and landmines. Use when dropped into an unknown repo or before estimating or changing code. Not for tiny repos (<50–100 files), single-flow depth (trace-the-flow), or implementing changes (safe-change)."
 ---
 
 # Repo recon
 
-The first structured pass over an unfamiliar system.
+The first structured breadth-first pass over an unfamiliar system.
 
 ## Why this exists
 
-Dropped into a large codebase, the instinct is to start reading. After two hours you know one component and cannot answer the questions people are about to ask. This skill trades depth for coverage: *where things are* and *what you'd be scared to touch*. Depth is `trace-the-flow`, later, only where the work lands. A map that exists only in this session is worthless in week three.
+Dropped into an unfamiliar codebase, the instinct is to read one file deeply and lose two hours while remaining unable to answer basic architecture questions. This skill trades depth for coverage: *where things live*, *what talks to what*, and *what you would be scared to touch*. Depth belongs to `trace-the-flow` once you know where the work lands.
 
-## When this applies
+## When this applies / when it doesn't
 
-- Any unfamiliar codebase you'll work in for more than a day
-- Before estimating, designing, or changing anything
-- Inheriting a system whose authors have left
-- Someone asks what a repository does and you don't know
+Use on any unfamiliar codebase you will work in for more than a day, before estimating/designing/changing code, or when inheriting a system whose authors have left.
 
-## When it doesn't
-
-- You already know the system — read the recorded working guide and go
-- You need one specific fact — grep for it
-- The repository is small enough to read outright (under ~500 files)
-- You need deep behavior of a single flow — that's `trace-the-flow`
+Skip when a current system map and working guide already exist, when you need one greppable fact, when the repo is small enough to read outright (**under ~50–100 files**), or when you need deep single-path control flow (`trace-the-flow`).
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and follow `../_shared/okf-conventions.md`.
 
-- `00-engagement.md` — scopes what you're looking for
-- `00c-context.md` / `01-environment.md` *(optional)* — budget and whether it builds
-- Read `../_shared/stack-detection.md` before step 2, including **Searching after detection**
-- On anything over ~5,000 files, apply `context-strategy` first and set a budget
+- `<workspace>/00-engagement.md` — scopes what you are looking for
+- `<workspace>/00c-context.md` / `01-environment.md` *(optional)* — budget and build state
+- Read `../_shared/stack-detection.md` before Step 2, including **Searching after detection**
+- Read `../_shared/agent-context.md` before Step 11 (working guide placement)
+- Over ~5,000 files, run `context-strategy` first to bound your working set
 
 ## Procedure
 
-Ordered cheapest to most expensive. Each step should sharpen where the next one looks. **Read the stopping test in step 10 before you start** — it's what stops this becoming a week.
+Ordered cheapest to most expensive. **Read Step 10's Stop test before starting.**
 
 ### 1. Shape
 
-If this is an unversioned project, inventory the approved files directly. Exclude installed skills and notes. Skip history commands and record the lack of a revision. Never substitute a parent checkout for the agreed project.
+For unversioned projects, inventory approved files directly (excluding `.agents/` and `.fde/`), skip git commands, and record `"no repository yet"`. Never substitute a parent checkout.
 
 ```bash
 git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | wc -l
-git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | sed 's/.*\.//' | tr '[:upper:]' '[:lower:]' | sort | uniq -c | sort -rn | head -20
+# Extension tally handling extensionless files and folding case
+git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' \
+  | awk -F/ '{f=$NF; ext=(match(f,/\.[^.]+$/)>1 ? tolower(substr(f,RSTART+1)) : "(no-ext)"); c[ext]++} END {for (e in c) printf "%7d %s\n", c[e], e}' \
+  | sort -rn | head -20
 ls -a
-find . -maxdepth 2 -type d -not -path "*/.git*" -not -path "*/node_modules*" | sort
+find . \( -name .git -o -name node_modules -o -name vendor -o -name target -o -name dist \) -prune -o -maxdepth 2 -type d -print | sort
 git log -1 --format="%ad %an" --date=short
 git log --oneline --since="6 months ago" | wc -l
 ```
 
-You're establishing: how big, what languages, is it alive, is it one system or several. A repository with three commits in six months and a top language you didn't expect is telling you something before you read a line.
+### 2. Stack & CI ground truth
 
-### 2. Stack
-
-Follow `../_shared/stack-detection.md`. Record every stack present with its root, and state which one you're scoping to. In enterprise repositories, several is the norm, not the exception.
-
-Read the CI configuration properly at this point. It is the single most informative file for an arriving engineer: the real build and test commands, the pinned versions, the service dependencies, and the deploy path.
+Follow `../_shared/stack-detection.md`. Record every stack and root; state which subtree you are scoping to. Read the CI pipeline config now — it is ground truth for real build/test commands, pinned versions, service dependencies, and deploy targets (READMEs rot).
 
 ### 3. Entry points
 
-How does anything get *into* this system? Everything else hangs off the answer.
-
-**Read `references/entry-points-by-stack.md` before searching.** Three checks in that reference come *before* any language-specific pattern, and skipping any of them produces a confidently wrong map:
-
-- **Are the files even authored?** A `setup.py` and thousands of `.py` files can be openapi-generator output. If `.openapi-generator/` exists or most sources say "do not edit" / "generated by", split authored vs generated *before* mapping. The spec and the handwritten remainder are the system.
-- **Are the entry points in the code at all?** They may be declared in XML, YAML, JCL, CICS CSD, BMS maps, copybooks, or a database table. The tell is extension counts from step 1: if non-source artifacts rival the compiled language, the application lives in those artifacts. XML/YAML/JSON is one case, not the definition.
-- **Does this codebase use its framework's vocabulary?** Mature systems wrap framework primitives in house abstractions, so the canonical interface name returns nothing.
-
-Then use the section matching what step 2 detected. Do not run patterns for a stack you didn't detect — "few hits" reads as "few entry points" rather than "wrong search," and that failure is silent.
-
-Before searching, establish the **deployment shape** — service, CLI, library, batch, event consumer, serverless. Entry points differ more by shape than by language, and most real systems are two or three shapes at once. A CLI tool has no HTTP routes, and concluding it has no entry points because you searched for routes is a mistake you won't notice.
-
-Then run the stack-independent sweep from the same reference. **Non-obvious entry points are where surprises live.** If a 1,300-file codebase appears to have two entry points, you searched wrong — say so and re-search.
+Read `references/entry-points-by-stack.md` **before searching**. Check its three pre-flight questions first: (a) are the files **generated** rather than authored, (b) are entry points **declared** in XML/YAML/JCL/CSD/DB tables rather than code, and (c) does the codebase wrap framework primitives in **house abstractions**? Establish all deployment shapes present (service, SPA/SSR, CLI, library, batch/data/ML, event consumer, serverless), run only matching stack patterns, then run the stack-independent sweep. If a 1,000-file codebase appears to have two entry points, your search is wrong — say so and re-search.
 
 ### 4. Boundaries and layering
 
-Which modules exist, and which direction do dependencies run?
-
 ```bash
-# Top-level packages — do not assume a src/ directory
-find . -maxdepth 3 -type d -not -path "*/.git*" -not -path "*/node_modules*" -not -path "*/vendor*" | sort
+find . \( -name .git -o -name node_modules -o -name vendor -o -name target -o -name dist \) -prune -o -maxdepth 3 -type d -print | sort
 ```
 
-Do **not** grep `^(import |using |from )`. That is three languages' syntax. On Elixir it returns **0** while `alias`/`use`/`import` appear hundreds of times, indented. Use the module-reference form in `references/entry-points-by-stack.md` for the detected stack, or skip the count and map directories by name. A "domain" package depending on "web" is the finding — the import keyword is just a means.
-
-You're looking for the intended architecture and where reality departs from it.
+Never assume `src/` or grep `^(import |using |from )` blindly — use the module-reference form for the detected stack in `references/entry-points-by-stack.md`, and flag layering inversions (e.g., `domain` importing `web`).
 
 ### 5. Persistence and integration surface
 
-What does this system store, and what does it talk to? This is the highest-value step for blast-radius work later.
-
 ```bash
-# Schema-like files. SQL is one dialect — also .ddl, IMS DBD, CSD. Then the
-# record form in entry-points-by-stack.md (copybook 01, DEFINE FILE, CREATE TABLE).
-find . \( -path "*migration*" -o -iname "*schema*" -o -iname "*.sql" -o -iname "*.ddl" \
-  -o -iname "*.dbd" -o -iname "*.csd" \) | head -30
+find . \( -name .git -o -name node_modules -o -name vendor -o -name target -o -name dist \) -prune \
+  -o \( -path "*migration*" -o -iname "*schema*" -o -iname "*.sql" -o -iname "*.ddl" -o -iname "*.dbd" -o -iname "*.csd" \) -print | head -30
 
-# Outbound calls and external hosts
-grep -rnE "https?://[a-zA-Z0-9.-]+" --include="*.yml" --include="*.yaml" --include="*.properties" --include="*.json" . \
-  | grep -v "schema\|xmlns\|w3.org\|localhost" | head -30
-
-# Messaging — names, not one framework's listener annotation
-grep -rn "topic\|queue\|exchange\|SQS\|ServiceBus\|pubsub" --include="*.yml" --include="*.$EXT" . | head -30
+# Prefer git grep with case-folded pathspecs (skips ignored/vendor dirs automatically)
+git grep -n -E "https?://[a-zA-Z0-9.-]+" -- '*.yml' '*.yaml' '*.YML' '*.YAML' '*.properties' '*.json' \
+  | grep -vE "schema|xmlns|w3\.org|localhost" | head -30
+git grep -n -i -E "topic|queue|exchange|sqs|servicebus|pubsub" -- '*.yml' '*.yaml' "*.$EXT" | head -30
 ```
 
-`docker-compose.yml`, if present, usually names every database, cache, broker, and stubbed downstream in one file. Read it — it's often the fastest dependency map available.
+Read `docker-compose.yml` if present — it often names every DB, cache, broker, and stubbed downstream in one file.
 
-### 6. Churn — where the risk concentrates
+### 6. Churn hotspots
 
 ```bash
 git log --format= --name-only --no-renames --since="12 months ago" 2>/dev/null \
   | grep -v '^$' \
-  | grep -vE "(^|/)(CHANGELOG|Cargo\.lock|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|go\.sum|poetry\.lock|Gemfile\.lock)" \
-  | grep -vE "(^|/)(Cargo|pom|package|build\.gradle)" \
+  | grep -vE '(^|/)(CHANGELOG(\.md)?|Cargo\.lock|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|go\.sum|poetry\.lock|Gemfile\.lock)$' \
+  | grep -vE '(^|/)(Cargo\.toml|pom\.xml|package\.json|build\.gradle(\.kts)?|pyproject\.toml|go\.mod)$' \
   | sort | uniq -c | sort -rn | head -25
 ```
 
-**Filter the noise or the signal disappears.** Manifests, lockfiles, changelogs, and **generated trees** (once step 3 identified them) top the list in almost every repository. `--no-renames` avoids a stall on large histories. If the clone is shallow, skip churn and tag it `[unverified]`.
-
-High-churn files are where the business is changing. The inverse — untouched for years — is either stable or load-bearing and forgotten. Both matter.
+Exclude generated trees discovered in Step 3. On shallow clones, skip churn and tag `[unverified]`.
 
 ### 7. Test topology
 
-**Filenames first**, then syntax. Assertion greps (`def test_`, `func Test`, `#[test]`) are language-specific and return 0 on ExUnit (`test "…" do` in `*_test.exs`).
+Check filenames first (portable across every language), then stack-specific assertions only if needed:
 
 ```bash
-# Filename convention — portable
 git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | grep -cE '(^|/)(test|spec)s?/'
 git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | grep -cE '_test\.|_spec\.|/test_|^test/'
-
-# Directory listing — watch fixture dirs dominating the count
-find . -path "*test*" -name "*.*" -not -path "*/node_modules/*" -not -path "./.git/*" \
+git ls-files -- . ':(exclude).agents/**' ':(exclude).fde/**' | grep -iE 'test|spec' \
   | sed 's|/[^/]*$||' | sort | uniq -c | sort -rn | head -15
 ```
 
-Only then, if the stack's assertion form is listed in `entry-points-by-stack.md`, grep for it. Do not run every language's pattern "to be safe."
-
-**Watch for fixture directories masquerading as tests.** Snapshot, golden-file, and input-corpus directories can hold hundreds of files and will dominate a file count while containing no test logic at all. A "top test location" with 216 files named `snapshots/` is data, not tests.
-
-Establish where tests live, what kinds exist, roughly how many, and whether CI gates the merge. The question that matters: **is the code you'll change covered?** If not, `characterization-tests` comes before any change.
+Watch for snapshot/fixture directories masquerading as tests. Establish whether tests cover the target change area and whether CI gates merges.
 
 ### 8. Config surface
 
 ```bash
-find . -name "*.properties" -o -name "application*.y*ml" -o -name "appsettings*.json" -o -name ".env*" -o -path "*/config/*" | head -25
+find . \( -name .git -o -name node_modules -o -name vendor -o -name target -o -name dist \) -prune \
+  -o \( -name "*.properties" -o -name "application*.y*ml" -o -name "appsettings*.json" -o -name ".env*" -o -path "*/config/*" \) -print | head -25
 ```
 
-Node/Python `process.env` / `os.getenv` greps miss `System.get_env`, `Application.get_env`, `os.Getenv`, and `std::env`. After detection, search that stack's env accessor, or list `config/` and `.env*` and stop there. Never record values — locations only. See `../_shared/workspace-conventions.md`.
+Record **locations only**, never secret values (`../_shared/workspace-conventions.md`).
 
 ### 9. Landmines
 
-The section people actually read.
-
 ```bash
-grep -rni "TODO\|FIXME\|HACK\|XXX\|WORKAROUND\|DO NOT" --include="*.$EXT" . | wc -l
-# Generated-header density — a large number is a generation finding, not a todo list
-grep -rl -i "generated by\|do not edit" --include="*.$EXT" . | wc -l
-grep -rni "HACK\|DO NOT\|CAREFUL\|WARNING" --include="*.$EXT" . | head -25
+git grep -n -i -E "TODO|FIXME|HACK|XXX|WORKAROUND|DO NOT" -- "*.$EXT" | wc -l
+git grep -l -i -E "generated by|do not edit" -- "*.$EXT" | wc -l
+git grep -n -i -E "HACK|DO NOT|CAREFUL|WARNING" -- "*.$EXT" | head -25
 ```
 
-Look for: comments warning future readers, generated files that must not be hand-edited, deprecated paths still in use, commented-out blocks near active code, retry and timeout constants that look arbitrary, anything named `legacy`, `old`, `v1`, or `temp` still on a live path. If the generated-header count is most of `$EXT`, go back to step 3 — you are standing in a build product.
+Flag generated trees, `legacy`/`v1` paths still live, arbitrary retry/timeout constants, and incident-fix comments (trace their origin via `git-archaeology` later).
 
-Where a landmine looks deliberate, `git-archaeology` will usually tell you why in two minutes. The ugly branch is frequently an incident fix, and removing it re-opens the incident.
+### 10. Stop — the five-question test
 
-### 10. Stop
-
-You have enough when you can answer these five without looking anything up:
-
-1. **Where does a request enter this system?**
-2. **Where does its data live?**
-3. **What else does it talk to?**
-4. **Where would I add a feature like the one being asked for?**
-5. **What would I be scared to touch, and why?**
-
-If you can answer all five, stop and write it up. Continuing is depth, and depth belongs to a skill with a specific question.
-
-If you *can't* answer one after a reasonable pass, that gap is itself the finding — record it as `[unverified]` with what would resolve it. An honest map with a labelled hole beats a confident one that quietly omits a third of the system.
+**Stop** once you can answer all five without looking anything up — or explicitly record any unanswerable one as an `[unverified]` gap with its resolution owner:
+1. Where does a request/job enter this system?
+2. Where does its data live?
+3. What external systems does it talk to?
+4. Where would the requested change land?
+5. What would you be scared to touch, and why?
 
 ### 11. Write both artifacts
 
-`02-system-map.md` is the engagement record. The working guide carries reusable commands, conventions, and landmines across sessions. Follow `../_shared/agent-context.md`: preserve existing project instructions; otherwise use `<workspace>/repo-guide.md`. Record the chosen path and do not assume automatic loading. See `context-strategy` step 6 for what belongs in each.
+Write `<workspace>/02-system-map.md` (engagement record) and update the reusable working guide per `../_shared/agent-context.md` (preserve existing project instructions; otherwise write `<workspace>/repo-guide.md`).
 
 ## Output template
 
 Write to `<workspace>/02-system-map.md`:
 
 ```markdown
-# System map — <system>
+---
+type: System Map
+title: System Map — Payments Core (payments-api)
+description: Breadth-first architecture, entry-point, persistence, integration, test, and landmine map for payments-api.
+tags: [system-map, architecture, recon, payments]
+status: draft
+generated:
+  by: fde-skills/repo-recon
+  at: "2026-03-14T09:45:00Z"
+sources:
+  - id: repo
+    resource: "repo:payments-api@a3f9c1"
+    title: Payments API Repository
+  - id: ci
+    resource: "repo:payments-api/.github/workflows/ci.yml"
+    title: CI Pipeline Definition
+  - id: charter
+    resource: /00-engagement.md
+    title: Engagement Charter
+x-fde-engagement: payments-modernization
+x-fde-source-revision: payments-api@a3f9c1
+x-fde-confidence: "In-repo routes, schema, tests, and churn [confirmed]; external OrderPlaced consumers [unverified] pending finops-batch access."
+x-fde-owner: "team:fde-delivery"
+x-fde-skill: repo-recon
+---
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** draft
-**Source revision:** <repo>@<short SHA>
-**Confidence:** <coverage, and what you couldn't reach>
+# System Map — Payments Core (`payments-api`)
 
-## Scope
-<What this map covers, and explicitly what it doesn't. Required in a monorepo.>
+## Executive Verdict
+`payments-api` is a 412-file Java 17 / Spring Boot 3.2 service handling checkout and refund orchestration against PostgreSQL and Kafka (`128` commits / 6mo; CI gates merge) `[confirmed]`[^repo][^ci]. Refund changes land in `services/billing/RefundService.java`, which is well unit-tested, while the highest-risk surface is the unmonitored nightly `ReconJob` and an unverified external consumer of `OrderPlaced`.
 
-## At a glance
-- **Purpose:** <what it does, one sentence, in business terms>
-- **Size:** <n> files, ~<n> LOC
-- **Stack:** <detected, with citation>
-- **Activity:** <n> commits in 6 months; last commit <date>
-- **Health:** <does it build, do tests pass, is CI green>
+## Scope & At a Glance
+- **Scope:** `services/billing`, `services/fx-adapter`, `jobs/reconciliation` (excludes `legacy-admin-ui/`).
+- **Shape & Stack:** REST API + Kafka consumer/producer + scheduled batch; Java 17, Gradle 8.6, PostgreSQL 15 `[confirmed]`[^ci].
+- **Working guide:** `/repo-guide.md`.
 
-## Entry points
-| Type | Entry | Handler | Notes |
+## System Topology
+```mermaid
+flowchart LR
+  Client["Billing Web / API Callers"] -->|HTTPS REST| API["payments-api (Spring Boot)"]
+  Cron["02:00 UTC Scheduler"] --> Recon["ReconJob"]
+  API -->|JDBC| DB[("payments-db (PostgreSQL)")]
+  Recon -->|JDBC shared pool| DB
+  API -->|HTTPS| FX["External FX Gateway"]
+  API -->|Kafka| Topic[["Topic: OrderPlaced"]]
+  Topic -.->|"[unverified]"| Ext["finops-batch (external repo)"]
+```
+
+## Entry Points, Data & Integrations
+| Kind | Entry / Store / System | Location / Handler | Confidence |
 |---|---|---|---|
-| HTTP | `POST /api/orders` | `OrderController:44` | |
-| Scheduled | nightly 02:00 | `ReconJob:19` | `[inferred: cron in config]` |
-| Event | topic `payments.settled` | `SettlementListener:31` | |
+| HTTP | `POST /api/orders`, `POST /api/refunds` | `OrderController.java:44`, `RefundController.java:29` | `[confirmed]`[^repo] |
+| Scheduled | Nightly 02:00 UTC recon | `ReconJob.java:19` (`@Scheduled` cron in `application.yml:82`) | `[confirmed]`[^repo] |
+| Event (in/out) | In: `payments.settled` / Out: `OrderPlaced` | `SettlementListener.java:31` / `EventPublisher.java:19` | `[confirmed]`[^repo] |
+| Persistence | `payments-db` (`orders`, `refunds`) | `db/migration/V1..V218.sql` (Flyway) | `[confirmed]`[^repo] |
+| External | FX Gateway (`https://fx.internal/v2`) | `FxClient.java:22`, config `application-prod.yml:14` | `[confirmed]`[^repo] |
 
-## Module map
-| Module | Responsibility | Depends on | Notes |
-|---|---|---|---|
+## Test Topology, Churn & Landmines
+- **Tests:** 184 unit + 22 Testcontainers integration tests (`./gradlew test`, ~3m 10s, gates PR merge) `[confirmed]`[^ci]; `jobs/reconciliation` has 0 tests `[confirmed]`.
+- **Top churn (12mo, manifests/locks filtered):** `RefundService.java` (29 commits), `OrderService.java` (24), `FxClient.java` (18).
+- **Landmines:** `FxClient.java:31` has no socket timeout `[confirmed]`; `EventPublisher.java:19` publishes outside DB transaction `[confirmed]`; `ReconJob.java:19` carries `// DO NOT PARALLELIZE — shares primary pool` `[confirmed]`.
 
-## Data
-| Store | What lives there | Accessed via | Shared with |
-|---|---|---|---|
+## The Five Questions
+1. **Entry:** REST controllers (`OrderController`, `RefundController`), Kafka `SettlementListener`, and `ReconJob` `[confirmed]`.
+2. **Data:** PostgreSQL `payments-db` via Flyway migrations (`V1..V218`) `[confirmed]`.
+3. **External:** External FX Gateway (HTTPS) and Kafka topics (`payments.settled`, `OrderPlaced`) `[confirmed]`.
+4. **Landing zone:** `services/billing/RefundService.java` + Flyway `V219` migration `[confirmed]`.
+5. **Scary to touch:** `jobs/reconciliation` (0 tests, orphaned) and `OrderPlaced` event schema (external consumers unknown) `[confirmed]`.
 
-## Integrations
-| System | Direction | Protocol | Where configured | Owner |
-|---|---|---|---|---|
+## Gaps and unknowns
+- Consumers of `OrderPlaced` outside `payments-api` are `[unverified]` — owner `team:fde-delivery` to confirm via `knowledge-interview` with `team:platform` and access ticket for `finops-batch`.
+- Production secrets/vault keys are referenced in `application-prod.yml` only; actual key rotation policy `[unverified]` — owner `team:platform-sre`.
 
-## Test topology
-- **Location:** · **Kinds:** · **Count:** · **Runtime:** · **Gates merge:** yes/no
-- **Coverage of the area we're changing:** <the answer that matters>
+## Related concepts
+- Charter: [00-engagement.md](/00-engagement.md)
+- Next: `ownership-map`, `trace-the-flow`, `feasibility-probe`
 
-## Config and environments
-| Environment | Config source | Notes |
-|---|---|---|
-
-## Churn hotspots
-| File | Commits (12mo) | Why it matters |
-|---|---|---|
-
-## Landmines
-| What | Where | Why it matters | Confidence |
-|---|---|---|---|
-
-## The five questions
-Answer the five from step 10 here, cited.
-
-## Gaps
-<What you could not establish, and what would resolve it.>
+[^repo]: `payments-api@a3f9c1` inventory and `git grep` sweep.
+[^ci]: `payments-api/.github/workflows/ci.yml` build, test, and merge-gate definition.
 ```
 
 ## Common traps
 
-**Depth-first drift.** You open one interesting file and lose an hour. Note it as worth revisiting and move on — the map is the deliverable.
-
-**Mapping the whole monorepo.** Above ~50,000 files, "I mapped the repo" isn't credible. Scope to a subtree and say so in the Scope section.
-
-**Trusting the README.** It records what was true when someone last cared. CI config is ground truth; the README is a hypothesis.
-
-**Recording structure instead of meaning.** "There is a `services` package containing 14 services" is a directory listing. Which ones matter, and why, is a map.
-
-**Confident silence about gaps.** Omission reads as absence. A section you couldn't investigate must appear, labelled.
-
-**Skipping non-HTTP entry points.** Batch jobs, queue consumers, and schedulers are where the surprises are.
+- **Depth-first drift** (opening one file for an hour) or mapping an entire 50,000-file monorepo instead of scoping.
+- **Trusting READMEs over CI config**, or skipping non-HTTP entry points (batch, queues, GraphQL, gRPC, data pipelines).
+- **Silent omissions** — every unreachable component must appear in `## Gaps and unknowns`.

@@ -35,10 +35,12 @@ Use `--profile` or `--packs`. Omitting both selects core. Run `python3 scripts/i
 | Profile | Count | Included |
 |---|---:|---|
 | `starter` | 8 | Orientation, context, mapping, requirements, feasibility, flow tracing, blast radius and stakeholder briefing |
-| `core` | 34 | All core procedures |
-| `enterprise` | 49 | Core, data, migration, platform and operations |
-| `ai-delivery` | 42 | Core and AI |
-| `full` | 65 | All eight packs |
+| `core-discovery` | 11 | Orientation, access, ownership, interviews, workflow discovery, use-case selection, requirements, outcomes, adoption and stakeholder comms |
+| `core-delivery` | 31 | All core engineering delivery procedures excluding discovery/adoption workstreams |
+| `core` | 35 | All core procedures (including pre-build `security-architecture-review`) |
+| `enterprise` | 56 | Core, data, migration, platform and operations |
+| `ai-delivery` | 45 | Core and AI |
+| `full` | 75 | All eight packs |
 
 For an executable workshop or prototype workflow use `--packs fde-core fde-engage`. For AI work that also needs data readiness, use `--packs fde-core fde-ai fde-data`. The AI profile includes only core and AI.
 
@@ -76,7 +78,7 @@ claude plugin install fde-ai@fde-skills
 claude plugin install fde-engage@fde-skills
 ```
 
-The local installer places shared resources alongside every selection. Claude plugin directories are separate. For `data-archaeology`, make the core plugin or the checkout available so the agent can read [the aggregate examples](../fde-core/skills/_shared/data-shape.md). If it cannot locate that file, stop the shape analysis and report what is missing.
+The local installer places shared resources alongside every selection. Claude plugin directories are separate, and every optional pack is self-contained (with local references such as `data-archaeology/references/data-shape.md` bundled directly inside the pack).
 
 Select other optional packs using the same `name@fde-skills` form. For a local
 development session without installing:

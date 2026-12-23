@@ -1,144 +1,111 @@
 ---
 name: nfr-validation
-description: Actually measure the non-functional requirements rather than asserting them - performance under realistic load, behavior at failure boundaries, and whether the audit logging exists and contains what it should - reporting measured numbers with the conditions they were measured under. Use before release when NFRs have been declared, when someone claims performance is fine without a number, when a target needs proving for a change board, or when you need to know how the system behaves when a dependency fails. An NFR verified by assertion is not verified.
+description: "Measure declared non-functional requirements under realistic conditions — load, soak, query plans, failure boundaries, recovery, alert firing, and runtime audit logging — appending measured verdicts and conditions to 07-verification.md. Use before release when NFRs exist in 03b-nfrs.md or when a performance/resilience claim lacks numbers. Not for defining targets (nfr-baseline), active outages (incident-triage), or full diff data-flow review (security-compliance-check)."
 ---
 
 # NFR validation
 
-Measuring what was promised.
+Measuring what was promised — and proving how the system behaves when dependencies fail.
 
 ## Why this exists
 
-`nfr-baseline` writes down the targets. This skill finds out whether they hold.
+`nfr-baseline` writes down the targets; this skill finds out whether they hold. Without it, go/no-go meetings accept "performance should be fine" as evidence because measuring feels slower than shipping. Equally often, failure boundaries are never tested until a slow upstream exhausts the connection pool in production.
 
-The gap between the two is where a specific and common failure lives: everyone agrees performance matters, a target gets written, nobody measures it, and at go/no-go someone says "performance should be fine" — which is a feeling, not evidence, and it is accepted because the alternative is delaying the release to find out.
+An NFR verified by assertion is not verified. Every measurement carries its exact conditions, and every unmeasured target becomes an explicit gap for `release-readiness`.
 
-An FDE is well placed to break that pattern, precisely because you have no stake in the previous assumption. "We haven't measured it" is easier to say when you weren't the one who didn't measure it.
+## When this applies / when it doesn't
 
-The other half of this skill is failure behavior. Systems are almost never tested for how they behave when a dependency is down, and that is exactly the condition under which they'll be judged.
+Use before release against declared NFRs in `03b-nfrs.md`, when someone asserts performance or resilience without numbers, when a change alters query shape/data volume/call patterns, or when CAB requires empirical evidence.
 
-## When this applies
-
-- Before release, against declared NFRs
-- Someone claims performance is fine without a number
-- A change board needs evidence, not assurance
-- You need to know what happens when a dependency fails
-- A change alters data volume, query shape, or call patterns
-
-## When it doesn't
-
-- No NFRs declared — run `nfr-baseline` first, or you're measuring against nothing
-- Genuinely trivial internal tooling
-- Production is down or customers are failing *now* — that's `incident-triage`. Coming back later to measure a slow path is this skill.
+Skip when no NFRs exist yet (run `nfr-baseline` first), for trivial internal tooling, or during an active production outage (`incident-triage`).
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and follow `../_shared/okf-conventions.md`.
 
-- `<workspace>/03b-nfrs.md` — **required.** The targets and the baseline.
-- `<workspace>/07-verification.md` — this appends to it. If the file does not exist, create it with the standard header and say so in Confidence; do not pretend `verification-plan` already ran.
-- Access to a realistic environment, or an honest statement that you don't have one
+- `<workspace>/03b-nfrs.md` — **required.** Targets, baselines, and silent-failure checks.
+- `<workspace>/03c-test-data.md` *(recommended)* — dataset scale, edge cases, and what staging does **not** represent (essential to qualify performance results).
+- `<workspace>/07-verification.md` — this skill appends `## NFR validation` to it and merges unmeasured rows into its shared `## Gap list`. If missing, bootstrap it with valid OKF v0.3 frontmatter (`type: Verification Record`) and state in `x-fde-confidence` that `verification-plan` has not run yet.
+- Read `references/validation-methods.md` for soak/memory-leak, DB `EXPLAIN` at prod scale, DR restore, alert firing, and dual-state flag validation.
 
 ## Procedure
 
-### 1. Measure the same way the baseline was measured
+### 1. Match the baseline measurement method
 
-If the baseline came from an APM p95 over thirty days, a local benchmark is not comparable and the comparison will mislead. Match the method, the percentile, and the conditions — or state plainly that you didn't and that the numbers aren't directly comparable.
+If the baseline came from 30-day APM p95, a local single-threaded microbenchmark is not comparable. Match the metric, percentile, and workload shape — or state plainly why they are not directly comparable. Record **what, where, under what load/data scale (citing `03c-test-data.md`), over what window, and at which revision**.
 
-Record with every measurement: **what, where, under what load, over what period, at which revision.** A number without its conditions is not evidence; it's a number.
+### 2. Validate performance, query plans, and soak behavior
 
-### 2. Load, if performance is in scope
+Use realistic mixed traffic rather than single-endpoint bursts. Where no prod-scale load environment exists (common in enterprise), do not fabricate a pass — pick the honest option in order:
 
-Realistic load matters more than peak load. Take the shape from the baseline — request mix, payload sizes, data volume, concurrency — because a benchmark of one endpoint at full throttle tells you very little about a system whose real traffic is mixed.
+1. Measure in staging and state the scale delta explicitly (plus DB `EXPLAIN` plan comparison at prod row counts per `references/validation-methods.md`).
+2. Measure the changed operation in isolation and tag `[inferred]`.
+3. Ship behind a flag with a staged rollout (e.g., 5% canary) and validate live via `post-deploy-watch` *(fde-operate)* — legitimate when staging cannot mirror prod scale.
+4. Record an unmeasured gap in the shared `## Gap list` for `release-readiness`.
 
-Where you have no load environment — normal in enterprise, and the usual case — do not fabricate a pass. Options, in preference order:
+### 3. Test failure boundaries and recovery
 
-1. Measure in staging and state the scale difference explicitly
-2. Measure the specific operation in isolation and reason about it, tagged `[inferred]`
-3. Ship behind a flag with a staged rollout and measure in production — often the only honest path
-4. Record it as an unmeasurable gap and let `release-readiness` weigh it
+Default to an isolated non-production environment. Option 3 above does **not** authorize production fault injection; production fault experiments require separate change approval with defined blast radius, abort thresholds, restoration steps, and operator. Always restore dependencies and verify recovery even on failure.
 
-Option 3 is legitimate and under-used. A 5% rollout with a p95 dashboard is a real measurement under real conditions, and frequently better than any staging approximation.
+Test four modes per dependency: **down** (does degradation match `03b-nfrs.md`?), **slow** (e.g., 10s latency — often worse than down because it exhausts pools/threads), **partial failure**, and **unaided recovery** (does it heal when upstream returns without a restart?). Also run applicable checks from `references/validation-methods.md` (alert firing, dual-state flag toggling, DR restore).
 
-### 3. Test the failure boundaries
+### 4. Verify runtime audit logging and log hygiene
 
-Use an isolated non-production environment by default. The production measurement option in step 2 does **not** authorize fault injection. Before each experiment, name the target environment and dependencies, allowed impact and duration, abort thresholds, restoration steps, and operator. Production fault injection requires a separately approved experiment under the organization's change process; without that authorization, record a gap and use a lower environment. Restore the dependency and verify recovery even if the check fails.
-
-The part that gets skipped. For each dependency, find out what actually happens when it's unavailable, slow, or returning errors — not what the code appears to do.
-
-- Dependency down: does the system degrade as `nfr-baseline` said it should, or fail entirely?
-- Dependency **slow**: this is worse than down, and tests differently. Timeouts, connection pool exhaustion, thread starvation, cascading backpressure.
-- Partial failure: some requests fail, some succeed
-- Recovery: does it come back on its own when the dependency returns, or does it need a restart?
-
-That last one matters disproportionately. A system that stays broken after its dependency recovers turns a five-minute upstream blip into an hour-long outage, and nobody discovers this until it happens.
-
-Slow is the most valuable case to test, and the least tested. Everything handles a fast failure; a dependency at ten seconds is what exhausts the pool.
-
-### 4. Verify the audit and logging obligations
-
-Where `nfr-baseline` recorded an audit requirement, check it produces what was promised — not that logging exists, but that the specific fields are present, at the right level, retained appropriately.
-
-Also check the inverse, which is the failure that ends careers: **is anything in the logs that shouldn't be?** Personal data, card numbers, tokens, full request payloads. Scan against the field list from the data classification.
+Check that runtime audit outputs actually contain the required fields (actor, timestamp, before/after) and retention wiring declared in `03b-nfrs.md`. Scan an approved redacted runtime log sample for unintended sensitive fields:
 
 ```bash
-# Adapt fields to the classification. Return filenames only, never matching values.
-grep -rilE "(email|card|ssn|passport|token|password)[\"']?\s*[:=]" <approved-log-sample-directory>
+# POSIX ERE (portable across BSD/macOS and GNU grep). Filenames only — never print matching values.
+grep -rilE "(email|card|ssn|passport|token|password)[\"']?[[:space:]]*[:=]" <approved-log-sample-directory>
 ```
 
-Inspect flagged samples only in an approved local viewer. Share file/line references and redacted findings, never raw payloads. A pattern scan is a limited sample, not proof that all sensitive data is absent.
+Inspect flagged files only in an approved local viewer; record file/line references and redacted findings only.
 
-### 5. Report numbers with conditions, and be plain about gaps
+**Boundary vs `security-compliance-check`:** This step validates *observed runtime log/audit outputs* against NFRs. Tracing every sensitive field across code diffs, caches, events, third-party trackers, secrets history, TLS, and authorization belongs to `security-compliance-check`.
 
-Every result is a measurement plus its conditions plus a verdict against the target. Where you could not measure something, that is a **gap**, not a pass — and it flows to `release-readiness` as residual risk, which is exactly where it belongs.
+### 5. Report verdicts with conditions and reconcile the shared gap list
 
-Resist rounding a marginal result into a pass. A p95 of 0.98s against a 1.0s target in staging, at a tenth of production volume, is not a pass — it's a number that needs stating with its conditions so someone can make a judgment.
+Never round a marginal staging result (e.g., 0.98s vs 1.0s at 1/10th prod volume) into a clean pass. Append `## NFR validation` to `<workspace>/07-verification.md` (updating frontmatter `generated.at` and `sources` while preserving existing sections and `x-*` keys), and **merge any unmeasured NFRs directly into the existing `## Gap list` table** (tagging `Source: nfr-validation`) rather than creating a duplicate `### Gaps` section.
 
-## Output
+**Stop** when every applicable NFR from `03b-nfrs.md` has either a measured verdict with explicit conditions or an entry in the shared `## Gap list`, and failure-boundary + recovery results are recorded. Do not fabricate measurements when environments are absent.
 
-Append to `<workspace>/07-verification.md`:
+## Output template
+
+If `<workspace>/07-verification.md` does not exist yet, create it with OKF v0.3 frontmatter (`type: Verification Record`, `x-fde-skill: nfr-validation`); otherwise preserve its frontmatter, update `generated.at` and `sources`, append `## NFR validation`, and add rows to the single `## Gap list`:
 
 ```markdown
 ## NFR validation
 
-**Date:** <YYYY-MM-DD> · **Revision:** `<SHA>` · **Environment:** staging
+**Date:** 2026-03-19 · **Revision:** `payments-api@a3f9c1` · **Environment:** staging (12k orders vs 40M prod per `/03c-test-data.md`)
 
-| NFR | Target | Measured | Conditions | Verdict |
-|---|---|---|---|---|
-| N1 Refund p95 | < 1.0s | 0.91s | staging, 50 req/s, 30 min, 12k orders | ✅ but see note |
-| N1 at prod volume | < 1.0s | **not measured** | no prod-scale environment | ❌ gap |
-| N4 Failure detected < 5 min | — | 90s | killed FX service, alert fired | ✅ |
-| N5 Degrade: FX down | original-currency refunds succeed | **fails** — 500s | FX client has no timeout `[confirmed: FxClient:31]` | ❌ |
+### Executive Verdict
+Three of five declared NFRs passed in staging; **N5 (FX degradation) failed** because `FxClient` lacks a timeout and exhausts the connection pool in ~40s under a 10s upstream stall `[confirmed]`[^nfr-run]. Production-volume latency (N1 at 40M rows) remains unmeasured and is queued for 5% canary validation under `post-deploy-watch` *(fde-operate)*.
 
-### Failure-boundary results
-| Dependency | Down | Slow (10s) | Recovers unaided |
+### Measurements & Verdicts
+| NFR | Target | Measured | Conditions (Env / Scale / Duration / Flag) | Verdict | Confidence |
+|---|---|---|---|---|---|
+| N1 Refund p95 | < 1.0s @ 50 req/s | 0.91s | staging, 50 req/s, 30 min, 12k orders, flag ON | ⚠️ marginal (scale delta) | `[confirmed]`[^nfr-run] |
+| N1 Query plan | Index scan @ 40M | Index Scan (`idx_refunds_order`) | DBA read-replica `EXPLAIN` (40M rows) | ✅ pass | `[inferred]` |
+| N4 Alerting | Page < 5 min | 90s to `#payments-oncall` | staging FX fault injection, alert auto-resolved | ✅ pass | `[confirmed]`[^nfr-run] |
+| N5 FX down | Original-currency 200 | HTTP 500; pool exhausted @ 40s | staging, 10s FX stall (`FxClient.java:31` no timeout) | ❌ fail (blocker) | `[confirmed]`[^nfr-run] |
+| N6 Audit/Logs | Actor+before/after; 0 PII | Fields present; 0 regex hits | 7-day staging log sample (POSIX scan) | ✅ pass (sample only) | `[confirmed]`[^nfr-run] |
+
+### Failure-Boundary & Recovery Matrix
+| Dependency | Down | Slow (10s) | Recovers Unaided? |
 |---|---|---|---|
-| FX service | 500s to caller — no fallback | **Pool exhausted in ~40s**, whole service degrades | No — needs restart |
+| FX service | HTTP 500 (no fallback) | **DB/HTTP pool exhausted in 40s** | No — pod restart required |
 
-### Log scan
-- No PII found in application logs over a 7-day sample `[confirmed]`
-- Audit fields present: actor, timestamp, before/after ✅
+*(Merge unmeasured rows below into the single `## Gap list` table of `/07-verification.md` — do not duplicate the section.)*
 
-### Gaps
-| # | Unmeasured | Why | Detectable in prod? |
-|---|---|---|---|
-| 1 | Prod-volume latency | No load environment | Yes — p95 dashboard, minutes |
+| # | Source | Unverified | Why | To Close | Detectable if Wrong? |
+|---|---|---|---|---|---|
+| G-N1 | `nfr-validation` | Refund p95 at 40M-row prod concurrency | Staging holds 12k orders (`/03c-test-data.md`) | 5% canary rollout via `post-deploy-watch` *(fde-operate)* | Yes — APM p95 alert (< 5 min) |
+
+[^nfr-run]: Staging load, fault-injection, and log-scan run on `payments-api@a3f9c1` (2026-03-19).
 ```
 
 ## Common traps
 
-**Measuring differently from the baseline.** The comparison misleads, and someone will act on it.
-
-**A number without conditions.** Not evidence.
-
-**Fabricating a pass when you couldn't measure.** The precise failure this skill exists to prevent.
-
-**Only testing "dependency down".** Slow is worse, more common, and tests completely differently.
-
-**Not testing recovery.** A system that stays broken after its dependency returns converts a blip into an outage.
-
-**Checking that logging exists rather than what it contains.** The obligation is about content.
-
-**Not scanning for data that shouldn't be logged.** The inverse check, and the one with the worst consequences.
-
-**Rounding a marginal result up.** State it with conditions and let someone judge.
+- **Measuring differently from the baseline** or reporting a number without load, environment, data scale, and revision.
+- **Only testing dependency-down** — a slow dependency (10s stall) exhausts pools and reveals missing timeouts/recovery bugs.
+- **Creating a duplicate `### Gaps` table** in `07-verification.md` instead of consolidating into the single `## Gap list`.
+- **Using non-portable GNU `\s` in `grep -E`** or printing raw PII values from log scans into workspace artifacts.

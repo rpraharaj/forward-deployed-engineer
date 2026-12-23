@@ -1,175 +1,149 @@
 ---
 name: cots-configuration
-description: Work on a vendor platform where the deliverable is configuration rather than code - SAP, Salesforce, ServiceNow, Workday, Dynamics, Guidewire and similar - where the binding constraint is the vendor upgrade path, config lives in the platform rather than in git, and the right answer is often not to build it. Use for package implementation engagements, when customizing a vendor product, when asked whether something can be configured or must be coded, or when a platform upgrade is threatened by existing customization. Engineers new to COTS reliably misjudge this.
+description: "Assess and govern configuration versus customization on a third-party vendor platform (SAP, Salesforce, ServiceNow, Workday, Dynamics) where vendor upgrades, transport lifecycles, governor limits, and SOX controls bind delivery. Use when deciding configure-vs-code on a COTS package, planning sandbox-to-prod promotion, or sizing upgrade risk. Not for core-vs-local boundaries in your own product (customization-boundary) or external API clients (integration-adapter)."
 ---
 
 # COTS configuration
 
-Where building it yourself is usually the wrong answer.
+Governing third-party vendor platforms where the vendor's upgrade path is the binding constraint.
 
 ## Why this exists
 
-Vast amounts of enterprise IT are configuration of vendor platforms, not code. Engineers arriving from a pure software background reliably misjudge this work in the same direction: they treat the platform as an inconvenient runtime and build around it, and the resulting customization breaks at the next vendor upgrade.
-
-Three properties make COTS genuinely different:
-
-**The vendor's upgrade path is the binding constraint.** A customization that works today but blocks next year's mandatory upgrade has a cost that is invisible now and enormous later. The organization will be on this platform for a decade.
-
-**Configuration doesn't live in git.** It lives in the platform, changed through a UI, with the platform's own change and transport mechanism. Version control, code review, and diffing all work differently or not at all — and pretending otherwise produces an unmanageable estate.
-
-**The right answer is frequently "don't."** Adapting the process to the platform's standard behavior is usually cheaper over the platform's lifetime than customizing the platform to the process. Recommending that is often the highest-value thing an engineer does on these engagements, and it is not what anyone expects an engineer to say.
+Engineers arriving from custom software reliably treat enterprise packages (SAP, Salesforce, ServiceNow, Workday, Dynamics, Guidewire) as inconvenient runtimes and code around them. Three constraints make COTS fundamentally different: **the vendor's mandatory upgrade path binds every decision**, **configuration lives in platform metadata rather than git**, and **adapting the business process to standard behavior is frequently cheaper than customizing the platform**.
 
 ## When this applies
 
-- Package or SaaS platform implementation
-- Customizing a vendor product
-- "Can this be configured or does it need code?"
-- A platform upgrade threatened by existing customization
-- Assessing whether a requirement is worth building
+- Implementing or extending a third-party vendor SaaS or package platform
+- Deciding whether a requirement should be configured, extended, coded, or solved by process change
+- Governing sandbox-to-prod promotion, upgrade survival, governor limits, or SOX auditability on a vendor platform
 
 ## When it doesn't
 
+- Deciding core-vs-customer boundaries inside **your own multi-tenant product** — use `customization-boundary` *(if `fde-product` is installed)*
+- Building an external client adapter talking *to* a vendor platform from outside — use `integration-adapter`
 - Custom software you own end to end
-- Integrating *with* a vendor platform from outside — that's `integration-adapter`
-- The platform is only a data source
 
 ## Prerequisites
 
-Use `FDE_WORKSPACE` if set. Stop if unavailable. Otherwise check only the repository root's `.fde/` and exact `../<repo-name>-fde/`. If both exist, ask before reading. Verify charter Repository and Location before use and confirm any mismatch. If neither exists, use core `fde-orient` or request an agreed workspace if core is absent; do not create a second workspace. All artifact paths below use that location. Follow core workspace conventions for headers; preserve existing sections when appending.
+**Workspace & OKF v0.3 conventions (standalone):** Use `FDE_WORKSPACE` if set (stop if unavailable); otherwise check only `.fde/` at the repo root and `../<repo-name>-fde/` (if both exist, ask before reading; verify charter Repository and Location; if neither exists, run `fde-orient` if `fde-core` is installed or agree a workspace—never create a second one). Emit valid OKF v0.3 YAML frontmatter (`type`, `title`, `description`, `tags`, `status` including `deprecated` + `superseded_by` when replacing, `generated`, `sources`, `x-fde-engagement`, `x-fde-source-revision`, `x-fde-confidence`, `x-fde-owner`, `x-fde-skill`), preserve existing sections and unknown `x-*` keys on updates, tag non-trivial claims inline with `[confirmed]`/`[inferred]`/`[unverified]` plus `[^src]` footnotes, keep artifacts role-first and free of secrets or personal PII (`team:<role>`, approved reviewer IDs), and treat outputs as drafts requiring explicit authorization before live changes or external sends.
 
-- `<workspace>/00-engagement.md` — COTS should be the recorded archetype
-- `<workspace>/03-requirements.md` — you're assessing these against platform capability
-- Vendor documentation, and access to a non-production instance
+- `<workspace>/00-engagement.md` & `<workspace>/03-requirements.md` *(optional)* — engagement archetype and requirements under review
+- Vendor platform documentation, license tier summary, and non-production sandbox access
 
 ## Procedure
 
-### 1. Learn the customization tiers before designing anything
+### 1. Map customization tiers and vendor support/warranty boundaries
 
-Every major platform has tiers, roughly consistent across vendors despite different names:
+Establish the exact boundaries on *this* platform before designing anything:
 
-| Tier | Nature | Upgrade risk |
+| Tier | Mechanism | Upgrade & Support Risk |
 |---|---|---|
-| **Configuration** | Supported settings, fields, workflows, rules via the UI | Low — vendor preserves it |
-| **Extension** | Vendor-sanctioned extension points, plugins, custom objects | Low to moderate — usually supported |
-| **Customization** | Custom code in the platform's language, in vendor-defined places | Moderate — may need revalidation each upgrade |
-| **Modification** | Changing vendor-supplied objects or core behavior | **High — frequently blocks upgrades entirely** |
+| **Configuration** | Admin UI settings, fields, flows, rules | Low — vendor-preserved and fully supported |
+| **Extension** | Sanctioned hooks, custom objects, BAdIs, Scoped Apps | Low–moderate — supported within API contracts |
+| **Customization** | Platform-language code (Apex, ABAP, Flow Scripts) in sanctioned slots | Moderate — must revalidate every vendor release |
+| **Modification** | Altering vendor core objects/code | **High — blocks upgrades and can void vendor SLA/warranty** |
 
-Learn where these boundaries sit on *this* platform, early. It's the single most important thing to know, and the answer determines which requirements are cheap and which are ruinous.
+Confirm explicitly with vendor documentation/account rep which modifications void standard support or trigger extended-support fees.
 
-**Modifications are usually the wrong answer regardless of how well they solve the problem.** They accumulate, and eventually the organization cannot upgrade — a state many large organizations are actually in, paying for extended support on a version they can't leave.
+### 2. Evaluate process adaptation and vendor roadmap before building
 
-### 2. Ask whether the process can change instead
+Before approving any tier above Configuration, ask two questions:
+1. **Can the business process adapt?** Many "mandatory" requirements faithfully reproduce constraints of the retired legacy system. Present sponsor options with a **5-year total cost (build + every upgrade revalidation)** vs process adaptation.
+2. **Is it on the vendor roadmap?** Avoid building bespoke code for capabilities shipping natively in the next 1–2 releases.
 
-The question engineers don't ask, and the one that most often produces the best outcome.
+### 3. Check platform governor limits and seat/API licensing multipliers
 
-Vendor platforms encode a process. Where the organization's process differs, there are two options: customize the platform, or adapt the process. The second is frequently cheaper over the platform's lifetime, and it's rarely evaluated because the requirement arrived as "make it do X."
+COTS code runs inside hard vendor quotas and commercial triggers:
+- **Governor limits:** query/SOQL limits, heap/CPU timeouts, synchronous callout limits, custom field/object ceilings, and daily bulk/REST API call allocations.
+- **Licensing multipliers:** confirm whether a custom object, integration user, portal role, or workflow trigger crosses a **seat, module, or API-call tier** that multiplies recurring annual spend. Flag commercial triggers before building.
 
-Ask: *why* does the process work this way? Often it's a constraint of the previous system that nobody has revisited, being faithfully reproduced at considerable expense into a platform that doesn't need it.
+### 4. Design sandbox-to-prod promotion, data split, and SOX controls
 
-Raise this carefully. It's a business-process question wearing a technical costume, and it belongs to the sponsor — but nobody else in the room is positioned to notice it. Frame it as an option with a cost comparison, not as a challenge to how they work.
+Define the full promotion lifecycle using the vendor's native transport (e.g., **SFDX / Metadata API**, **SAP CTS+ / Transport Requests**, **ServiceNow Update Sets**) backed by VCS metadata exports:
+- **Config vs reference-data split:** metadata transports rarely move **reference data** (price books, approval matrices, tax tables, org hierarchies). Track reference data separately via deterministic seed packs/data loaders.
+- **Sandbox-refresh wipes:** vendor refreshes from production overwrite lower environments—export and commit all in-flight dev/UAT metadata to VCS before any refresh window.
+- **Prod hotfix back-propagation:** any emergency production config fix must be immediately retrofitted to VCS/Dev/UAT, or the next release transport silently overwrites it.
+- **SOX RBAC / Segregation of Duties (SoD) & field-history audit:** enforce SoD so config authors cannot self-approve or directly promote to production; enable **field-history / setup-audit-trail** retention on financial and access-control objects. Align with `change-control-navigation` *(if `fde-core` is installed)*.
 
-### 3. Establish where configuration lives and how it moves
+### 5. Rehearse against vendor preview releases and record ADRs
 
-Fundamental, and unlike code work:
+Test every Extension and Customization on the vendor's preview/early-access release before production cutover. Record why non-obvious configurations, workflows, and validation rules exist as ADRs—vendor UIs show current state with zero rationale. Feed deceptive-cost items into `feasibility-probe` *(if `fde-core` is installed)*.
 
-- Where does configuration live — a database in the instance, exportable metadata, files?
-- How does it move between environments — transport requests, change sets, a metadata API, manual re-entry?
-- Can it be diffed? Version-controlled? Reviewed before it lands?
-- Can changes be **rolled back**, or only re-entered?
-- Who can make changes in production, and is that gated?
-
-Answer these before making changes. An estate where nobody knows what was changed, by whom, or how to reproduce it in another environment is a real and common failure — and once you're in it, it takes months to climb out.
-
-Where the platform supports metadata export, **get it into version control**, even if imperfectly. A diffable record of configuration is worth substantial effort.
-
-### 4. Assess each requirement against the tiers
-
-For each requirement, establish which tier satisfies it and what that costs — including at every future upgrade. Feed it into `feasibility-probe`, whose deceptive-cost checklist already flags COTS customization for exactly this reason.
-
-The critical question for anything above configuration: **does this survive the vendor's next upgrade?** Where the answer is no, or unknown, the true cost includes redoing it every upgrade, forever. That's a very different number from the build estimate, and it's the number that should be presented.
-
-Check the vendor's roadmap too. Building something the vendor is shipping natively in two releases is a common and avoidable waste — and vendors will usually tell you if asked directly.
-
-### 5. Test against a real upgrade where you can
-
-Most vendors provide preview or early-access releases. Where available, testing customizations against the next version is the only way to know whether they survive — and it converts a future crisis into current work.
-
-Where it isn't available, record every customization above the configuration tier as an **upgrade-risk item** in the handover. The team upgrading in two years needs a list of what to revalidate, and they will not be able to reconstruct it.
-
-### 6. Follow the vendor's own lifecycle
-
-These platforms have their own conventions for environments, change transport, testing, and release. They usually differ from the organization's software process and frequently from what you're used to.
-
-Use theirs. Fighting the platform's model produces an estate that neither the vendor's tooling nor the organization's process can manage properly. `change-control-navigation` applies here too — COTS changes often have their own approval path.
-
-### 7. Record configuration decisions as ADRs
-
-Configuration decisions have the same longevity as architectural ones and are *less* discoverable — there's no code to read, and the UI shows the current state with no history or rationale.
-
-Why a field was added, why a workflow branches, why a validation rule exists: none of it is visible in the platform. An ADR is frequently the only durable record, and on these engagements it's disproportionately valuable.
+**Stop** when requirements are classified against platform tiers (with upgrade, governor-limit, and license impact), promotion/data-split/SoD controls are defined, and `<workspace>/05d-cots-assessment.md` is written. Do not execute live production configuration changes without explicit authorization and change-control approval.
 
 ## Output
 
-Write to `<workspace>/05d-cots-assessment.md`, with decisions as ADRs:
+Write `<workspace>/05d-cots-assessment.md` (`type: Decision Record`), with major individual choices as ADRs:
 
-```markdown
-# COTS assessment — <platform>
+````markdown
+---
+type: Decision Record
+title: COTS Assessment — Salesforce Revenue Cloud
+description: Customization tier decisions, sandbox-to-prod promotion controls, governor/license limits, and upgrade-risk register.
+tags: [cots, vendor-platform, governance, sox]
+status: draft
+generated:
+  by: fde-skills/cots-configuration
+  at: "2026-04-12T16:15:00Z"
+sources:
+  - id: reqs
+    resource: "/03-requirements.md"
+    title: "Engagement requirements specification"
+  - id: sandbox
+    resource: "cots://sfdc-uat/setup-audit-2026-04-10"
+    title: "UAT org limits and metadata export"
+x-fde-engagement: quote-to-cash-modernization
+x-fde-source-revision: sfdc-config@3d7a109
+x-fde-confidence: "Governor limits and SFDX export [confirmed] in UAT; vendor Q4 native invoice layout [inferred] from roadmap deck."
+x-fde-owner: "team:enterprise-apps"
+x-fde-skill: cots-configuration
+---
 
-**Engagement:** <name> · **Platform:** <name + version> · **Date:** <YYYY-MM-DD>
-**Vendor upgrade cadence:** 2 major/year, N-1 supported
-**Next upgrade:** <date> — **customizations must survive it**
-**Author:** FDE
-**Status:** draft
-**Source revision:** <repo>@<short SHA>, or "no repository yet"
-**Confidence:** <what is confirmed, inferred, or unverified>
+# COTS Assessment — Salesforce Revenue Cloud
 
-## Customization tiers on this platform
-| Tier | Mechanism here | Upgrade-safe |
-|---|---|---|
-| Configuration | Admin UI, field/workflow setup | yes — vendor preserved |
-| Extension | Custom objects, sanctioned hooks | yes |
-| Customization | Platform-language scripts in defined slots | revalidate each upgrade |
-| Modification | Editing vendor objects | **prohibited — blocks upgrades** |
+**Executive verdict:** Three of four requirements fit within upgrade-safe Configuration or Extension tiers; R3 (bespoke invoice layout) would require a warranty-voiding Modification and is deferred to the vendor's Q4 native release `[inferred]`. Enforcing SFDX VCS exports, a separate reference-data seed pipeline, and SOX SoD gates eliminates undocumented prod drift `[confirmed]`[^sandbox].
 
-## Requirements assessed
-| Req | Tier needed | Upgrade risk | Recommendation |
-|---|---|---|---|
-| R1 approval routing | configuration | none | Build — standard |
-| R2 custom pricing calc | customization | revalidate each upgrade | Build; log as upgrade-risk |
-| R3 bespoke invoice layout | **modification** | **blocks upgrades** | **Don't.** Vendor ships this natively in <version>, <date>. Recommend waiting. |
-| R4 legacy approval chain | modification | blocks upgrades | **Recommend process change** — the chain exists because the old system couldn't do parallel approval. This platform can. |
+```mermaid
+flowchart LR
+  Dev["Dev Sandbox"] -- "SFDX Metadata -> Git PR" --> VCS["Git Repo + CI Validate"]
+  VCS -- "Approved Transport" --> UAT["UAT + Preview Release"]
+  UAT -- "SoD Promoter Gate" --> Prod["Production Org"]
+  Prod -. "Emergency Hotfix Back-Prop (<=24h)" .-> VCS
+  RefData["Reference Data Seed Pack (Price Books / Matrices)"] --> UAT & Prod
+```
 
-## Configuration management
-**Lives in:** instance metadata · **Moves via:** change sets
-**Version controlled:** partial — metadata export to `config/` weekly `[new, introduced by FDE]`
-**Diffable:** yes, post-export · **Rollback:** re-import previous export, ~20 min, rehearsed <date>
-**Prod change gated by:** <role>
+## Requirements, tiers, governor & license impact
+| Req | Tier Needed | Governor / License Impact | Upgrade & Warranty Risk | Recommendation |
+|---|---|---|---|---|
+| R1 Parallel approval | Configuration | Within standard Flow limits `[confirmed]`[^sandbox] | None | Build via standard Flow |
+| R2 Tiered pricing calc | Customization (Apex) | Uses 4/100 SOQL per quote; bulkified `[confirmed]`[^sandbox] | Revalidate 3×/yr preview | Build; log in upgrade-risk register |
+| R3 Bespoke invoice core edit | **Modification** | Triggers Enterprise Plus tier (+$48k/yr) `[inferred]` | **Voids managed-package SLA** | **Don't build** — adopt Q4 native release |
+| R4 5-step legacy chain | Modification | None | Blocks upgrades | **Adapt process** to native 2-step parallel approval |
+
+## Promotion, data split & SOX governance
+- **Metadata transport:** SFDX source format exported weekly to `config/` in git `[confirmed]`[^sandbox]; rollback via prior release tag (~20 min, rehearsed 2026-04-08 `[confirmed]`).
+- **Config vs reference data:** Price books and approval matrices excluded from metadata deploys; promoted via versioned CSV data-loader pack `[confirmed]`[^sandbox].
+- **Sandbox-refresh & hotfix rule:** Mandatory git snapshot before quarterly sandbox refresh; any prod hotfix back-propagated to `main` within 24h.
+- **SOX RBAC / SoD & audit:** `team:cots-dev` authors PRs, `team:finance-owner` approves, `team:release-ops` promotes (zero standing prod write for devs); 10-year field-history tracking enabled on `Quote` and `ApprovalRule` `[confirmed]`[^sandbox].
 
 ## Upgrade-risk register
-| # | Customization | Tier | Revalidate at upgrade | Owner |
+| # | Asset | Tier | Preview Revalidation Required | Owner |
 |---|---|---|---|---|
-| 1 | Pricing calc script | customization | yes — test on preview release | <name> |
+| 1 | `TieredPricingCalc.cls` | Customization | Yes — test on vendor preview release | `team:enterprise-apps` |
 
-## Process-change recommendations
-<Where adapting the process beats customizing the platform, with a cost comparison.>
-```
+## Gaps and unknowns
+- Exact daily REST API call ceiling under peak quarter-end batch load is `[unverified]` — owner: `team:enterprise-apps`.
+
+## Related concepts
+- [Requirements specification](/03-requirements.md)
+- [Change control navigation](/08b-change-control.md)
+- [Feasibility assessment](/04-feasibility.md)
+````
 
 ## Common traps
 
-**Treating the platform as an inconvenient runtime.** Customizing around it is how organizations end up unable to upgrade.
-
-**Not learning the tiers first.** Determines which requirements are cheap and which are ruinous.
-
-**Never asking whether the process could change.** Often the cheapest answer, and nobody else will raise it.
-
-**Faithfully reproducing a previous system's constraints.** Expensive reimplementation of a limitation that no longer exists.
-
-**Configuration with no version control or record.** An unmanageable estate, and months to recover from.
-
-**Not checking the vendor roadmap.** Building what ships natively in two releases.
-
-**Costing a customization at build price.** The real cost includes every future upgrade.
-
-**Fighting the platform's lifecycle.** Produces an estate neither the vendor's tools nor the organization's process can manage.
-
-**Not recording why.** The UI shows current state with no history. An ADR is often the only record that will exist.
+- **Confusing COTS configuration with your own product's extensibility.** Use `customization-boundary` for your own multi-tenant software; use this skill for third-party vendor packages.
+- **Ignoring reference data during promotion.** Metadata transports leave price books and approval tables behind, causing "deployed" releases to fail silently.
+- **Losing work to sandbox refreshes or overwriting prod hotfixes.** Always snapshot to VCS before refreshes and back-propagate emergency prod edits immediately.
+- **Building past governor limits or license multipliers.** One extra custom object or unbulkified trigger can fail at peak volume or trigger a six-figure renewal uplift.
+- **Allowing direct unreviewed prod edits.** Breaks SOX SoD compliance and creates an unreproducible estate.

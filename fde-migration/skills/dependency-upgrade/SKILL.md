@@ -1,186 +1,139 @@
 ---
 name: dependency-upgrade
-description: Run an EOL or version-driven upgrade where the scope is fixed, the deadline is external, and the risk is concentrated in transitive breakage - ordering the upgrade, building a compatibility matrix, cutting over incrementally, and telling a real break from a warning. Use for end-of-life work, runtime or framework major-version jumps, expiring vendor support, security-driven dependency bumps, or when a library upgrade cascades further than expected. Behaves unlike feature work and should not be planned like it.
+description: "Plan and execute fixed-scope EOL, runtime, framework, or CVE major upgrades using a compatibility matrix, CVE reachability triage, internal mirror and license checks, OS/ABI audits, codemods, dual-version CI, and state-rollback guards. Use for runtime EOL, major framework jumps, or cascading security bumps. Not for system cutovers (cutover-plan), live table DDL (db-change-management), monolith extraction (refactor-seams), or trivial patch bumps."
 ---
 
 # Dependency upgrade
 
-Work where you don't get to choose the scope or the date.
+Handling fixed-scope, deadline-driven upgrades where the real work is transitive fallout, not the version bump.
 
 ## Why this exists
 
-EOL-driven work — a runtime going out of support, a framework major version, a database version, an expiring vendor contract — is an enormous share of enterprise IT and it behaves unlike feature work in three ways:
+End-of-life runtimes, major framework jumps, and urgent CVE upgrades behave nothing like feature delivery: the scope is fixed, the deadline is external, and the cost hides in transitive dependencies, abandoned libraries, blocked internal artifact mirrors, license changes, native ABI/OpenSSL shifts, and subtle runtime behavior changes that still compile cleanly. Building a compatibility matrix up front — and separating mechanical codemod commits from semantic changes — turns unbounded surprises into a bounded, verifiable sequence.
 
-- **Scope is fixed.** You can't descope your way out of Java 8 losing support.
-- **The deadline is external.** Nobody in the organization can move it.
-- **The risk is transitive.** The library you're upgrading is fine; the four things depending on it are the problem, and they surface one at a time.
+## When this applies / when it doesn't
 
-Planned like a feature, it goes wrong predictably: an estimate based on the direct change, then weeks of cascading incompatibilities nobody sized. The work isn't the upgrade. It's the fallout.
-
-The compensating advantage: it's unusually amenable to systematic treatment. The compatibility matrix is knowable up front, and most of the pain comes from not building one.
-
-## When this applies
-
-- End-of-life: runtime, framework, database, OS, vendor product
-- Major version jumps
-- Security-driven bumps that cascade
-- A library upgrade pulling in more than expected
-
-## When it doesn't
-
-- Routine patch bumps handled by automation
-- The upgrade is genuinely one line and the tests pass — just do it
-- Replacing rather than upgrading — that's `refactor-seams` or a migration
+- **Applies:** Runtime/OS/framework/DB-driver EOL deadlines; major-version jumps; cascading CVE/security upgrades; blocked transitive dependency trees.
+- **Doesn't apply:** Routine Dependabot/Renovate patch bumps that pass CI cleanly; full stateful system replacement (`cutover-plan`); live production table schema DDL (`db-change-management` if `fde-data` is installed); replacing a component's architecture (`refactor-seams`).
 
 ## Prerequisites
 
-Use `FDE_WORKSPACE` if set. Stop if unavailable. Otherwise check only the repository root's `.fde/` and exact `../<repo-name>-fde/`. If both exist, ask before reading. Verify charter Repository and Location before use and confirm any mismatch. If neither exists, use core `fde-orient` or request an agreed workspace if core is absent; do not create a second workspace. All artifact paths below use that location. Follow core workspace conventions for headers; preserve existing sections when appending.
-
-- `<workspace>/02-system-map.md`
-- `<workspace>/01-environment.md` — you need a working build before changing what it builds with
-- `characterization-tests` where coverage is thin. An upgrade with no tests is a rewrite you can't verify.
+- **Workspace & OKF v0.3 conventions:** Use `FDE_WORKSPACE` if set (stop if unavailable). Otherwise check only `.fde/` at the repo root and exact sibling `../<repo-name>-fde/`; ask if both exist, verify charter Repository/Location, or agree a workspace (via `fde-orient` if `fde-core` is installed). Write valid OKF v0.3 YAML frontmatter (`type: Runbook`, `title`, `description`, `tags`, `status` including `deprecated` + `superseded_by` when replacing, `generated`, `sources`, `x-fde-engagement`, `x-fde-source-revision`, `x-fde-confidence`, `x-fde-owner`, `x-fde-skill`), preserving unknown `x-*` keys and other skills' sections. Tag claims inline with `[confirmed]`/`[inferred]`/`[unverified]` and `[^src]` footnotes; keep credentials and personal emails out of artifacts (use `team:<role>`). Prepare drafts by default; obtain explicit approval before publishing shared internal libraries or deploying runtime cutovers.
+- **Inputs:** `<workspace>/01-environment.md` and `<workspace>/02-system-map.md` *(if `fde-core` is installed)*, working build & tests (`characterization-tests` first where coverage is thin), plus lockfiles, `Dockerfile`/base images, and CI config.
 
 ## Procedure
 
-### 1. Establish the real deadline and what happens after it
+### 1. Verify the true deadline, extended support, and CVE reachability
 
-"End of life" means different things and the difference matters enormously to how much leverage you have:
+Classify the deadline (`feature EOL` vs `security patch EOL` vs `vendor support cutoff` vs `hard service shutdown`) and check whether **extended support** can buy runway (`escalation-and-renegotiation` if `fde-core` is installed). For security-driven upgrades, perform **CVE reachability & exploitability triage**: confirm whether the vulnerable symbol/code path is actually reachable at runtime (via call graph, SBOM/VEX, or runtime profile) vs an unused test/optional transitive so highest-risk exposures are prioritized first without skipping compliance gates.
 
-- No more feature releases — soft
-- No more security patches — hard for most compliance regimes
-- Vendor refuses support tickets — hard operationally
-- Service actively stops working — hard, absolute
+### 2. Build the compatibility matrix (dependencies, mirrors, licenses, OS/ABI)
 
-Also find out whether **extended support** can be bought. It frequently can, it frequently isn't considered, and it converts an impossible deadline into a budget conversation. That's worth raising even if the answer is no — see `escalation-and-renegotiation`.
+Inspect the **actual dependency tree** for the detected stack (run only the tool matching your build manifest; if unavailable, list direct dependencies and tag transitives `[unverified]`):
 
-### 2. Build the compatibility matrix before touching anything
+| Manifest / Lockfile | Tree / Audit Command |
+|---|---|
+| `pom.xml` / `build.gradle*` | `./mvnw dependency:tree` · `./gradlew dependencies` |
+| `package.json` | `npm ls --all` · `pnpm list --depth=Infinity` |
+| `pyproject.toml` / `requirements*.txt` | `uv tree` · `poetry show --tree` · `pipdeptree` |
+| `go.mod` / `Cargo.toml` / `*.csproj` | `go mod graph` · `cargo tree` · `dotnet list package --include-transitive` |
 
-The step that determines whether this goes well.
+Audit five blocker classes in week one:
+- **Abandoned libraries & internal shared packages:** Flag libraries needing replacement or owned by another team.
+- **Air-gapped Artifactory / Nexus mirror lead time:** Verify target packages and new transitives exist in the customer's internal registry; if InfoSec vetting/mirroring takes 2–4 weeks, submit the allowlist request immediately.
+- **License changes:** Check major bumps for source-available or copyleft shifts (**BSL**, **SSPL**, **AGPL**, Elastic/Redis/HashiCorp/Akka-style changes) that Legal may prohibit.
+- **Container base-OS, OpenSSL 3, glibc, and native-wheel ABI drift:** Check `Dockerfile` base upgrades (e.g., Debian/Ubuntu/Alpine bumps) for OpenSSL 3 legacy cipher/TLS removals, glibc vs musl binary incompatibilities, and C/Rust/Python native wheels requiring rebuilt toolchains.
+- **Test-framework compatibility:** Upgrade test runners first — never upgrade application code blind.
 
-List every dependency, its current version, the version required for the target, and whether that version exists. You are looking specifically for **blockers**: dependencies with no compatible version, abandoned libraries, and internal shared libraries owned by another team.
+### 3. Order the upgrade and add a CI dual-version matrix
 
-```bash
-# Use the tree command for the stack you detected (see fde-core stack-detection
-# if that pack is installed). Do not run every ecosystem's tool.
-```
+Sequence **bottom-up**: (1) mirror/license approvals & test framework → (2) abandoned library replacements & internal shared libs → (3) intermediate major version if it ships migration tooling → (4) target major version. Add a **CI dual-version build/test matrix** (running old + target runtime/framework side-by-side on every PR) until cutover completes so main-branch feature work cannot silently re-introduce incompatibilities.
 
-If you cannot find the tree command, record the direct dependencies from the manifest and tag transitives `[unverified]`.
+### 4. Separate mechanical codemods from semantic changes
 
-Three findings matter most:
+Keep two strictly separate commit streams:
+- **Mechanical commits:** Use automated codemods (**OpenRewrite** for Java/Spring, **jscodeshift** for JS/TS, **Rector** for PHP, `ruff`/`pyupgrade` for Python) for package renames and signature moves — high volume, easy to review.
+- **Semantic commits:** Read migration guides specifically for silent behavior shifts (strict date/JSON parsing, timezone/locale defaults, map ordering, retry/timeout defaults, TLS cipher defaults) that pass compilation and break production. Triage noise explicitly: fix build breaks and real test regressions; defer unrelated deprecation warnings to a separate backlog.
 
-- **Abandoned dependencies.** No compatible version will ever exist. Each is a replacement project inside your upgrade, and it must be sized separately.
-- **Internal shared libraries.** Another team must upgrade first. That's a dependency with a lead time and possibly a negotiation — surface it in week one.
-- **Transitive conflicts.** Two dependencies requiring incompatible versions of a third. The hardest category and the least visible.
+### 5. Guard serialized-state rollback compatibility and cut over incrementally
 
-The matrix is the single most useful artifact this skill produces, and it turns an unbounded upgrade into a bounded list.
+Before deploying, check **serialized-state wire compatibility** across rolling deploys and rollbacks: HTTP sessions, Redis/Memcached payloads (Java serialization, Pickle, MsgPack), Kafka/Protobuf/Avro schemas, and encrypted cookies/tokens. If the new version writes a serialized format the old version cannot deserialize, **a standard rollback crashes the old pods** — stage a reader-compatible intermediate release or isolate cache key prefixes (`v2:*`) first. Roll out canary → percentage → full (`deploy-runbook` if `fde-core` is installed) or compare live outputs via `refactor-seams` parallel run.
 
-### 3. Order the upgrade
-
-Rarely a single jump. Sequence matters:
-
-- **Bottom-up.** Shared internal libraries before their consumers.
-- **Intermediate versions.** Two major versions is often two upgrades, not one — and the intermediate step frequently has migration tooling the direct jump doesn't.
-- **Blockers first.** An abandoned dependency needing replacement should start immediately; it has the longest lead time and it can invalidate the whole plan.
-- **Test infrastructure early.** If your test framework doesn't support the new runtime, you're upgrading blind. Fix that before anything else.
-
-That last point catches people out constantly. An upgrade where the tests won't run has removed the only mechanism for verifying it.
-
-### 4. Separate the mechanical from the semantic
-
-Two very different kinds of change, and they should be different commits:
-
-- **Mechanical** — renamed packages, moved classes, changed signatures. High volume, low risk, often automated by a migration tool the vendor supplies. Look for one before doing it by hand.
-- **Semantic** — changed default behavior, different null handling, altered ordering, stricter parsing. Low volume, high risk, and invisible in a diff.
-
-Semantic changes are where upgrades break in production. Read the release notes and the migration guide specifically for behavior changes, not just for API changes. A method that kept its signature and changed what it does is the worst case, and it will pass compilation.
-
-### 5. Tell a real break from a warning
-
-Upgrades generate enormous noise: deprecation warnings, new lint failures, changed log formats, stricter compiler checks. Most of it doesn't matter now.
-
-Triage explicitly:
-
-- **Breaks the build** — must fix
-- **Breaks a test** — must understand. Distinguish "the test asserted old behavior" from "behavior is now wrong." These look identical and mean opposite things.
-- **Deprecation warning** — record, don't fix. It's the next upgrade's work, and fixing it now inflates this change and its review.
-- **New lint or style failure** — usually suppress for this change and address separately
-
-The discipline is scope control. An EOL upgrade that also fixes four hundred deprecation warnings is unreviewable, and the review is where a semantic break would have been caught.
-
-### 6. Cut over incrementally where you can
-
-A big-bang upgrade of every module at once maximizes blast radius. Where the codebase permits, upgrade module by module, shipping each.
-
-Where it doesn't — a runtime version usually applies to everything at once — you can still stage the *rollout*: one instance, then a percentage, then all, watching for the semantic differences that tests didn't catch. See `deploy-runbook`.
-
-### 7. Verify behavior, not just compilation
-
-An upgrade that compiles and passes tests can still be wrong, because the tests were written against the old behavior and may assert things that are no longer correct.
-
-Highest-value checks: run the characterization tests, compare outputs before and after on real inputs, and watch the semantic-change list from step 4 specifically. A **parallel run** — see `refactor-seams` — is unusually valuable here, because the two implementations are supposed to be identical, so any divergence is a finding.
+**Stop** when every direct/transitive blocker, mirror/license/ABI check, upgrade order, CI dual-version plan, semantic-change checklist, and serialized-state rollback guard is documented and owned — or logged `[unverified]`.
 
 ## Output
 
 Write to `<workspace>/05c-upgrade-matrix.md`:
 
 ```markdown
-# Upgrade — <from> → <to>
+---
+type: Runbook
+title: "Upgrade Matrix — Java 11 / Spring Boot 2.7 to Java 21 / Spring Boot 3.3 (Synthetic Example)"
+description: "Compatibility matrix, CVE reachability, mirror/license/ABI audit, OpenRewrite plan, and session-rollback guard."
+tags: [dependency-upgrade, eol, java21, spring-boot, compatibility-matrix]
+status: draft
+generated:
+  by: fde-skills/dependency-upgrade
+  at: "2026-04-10T18:00:00Z"
+sources:
+  - id: dep-tree
+    resource: "cmd:./mvnw dependency:tree (2026-04-09)"
+    title: "Resolved Maven dependency tree"
+  - id: dockerfile
+    resource: "repo:Dockerfile:1-28"
+    title: "Container base image and OpenSSL runtime"
+x-fde-engagement: acme-payments-eol
+x-fde-source-revision: acme/payments-api@e5f6a7b
+x-fde-confidence: "Maven tree & Dockerfile [confirmed]; Nexus mirror ETA for 3 artifacts [unverified] pending InfoSec."
+x-fde-owner: "team:payments-eng"
+x-fde-skill: dependency-upgrade
+---
 
-**Engagement:** <name> · **Date:** <YYYY-MM-DD>
-**Deadline:** <date> · **What happens after:** no further security patches — hard for PCI scope
-**Extended support available:** yes, ~<cost> — raised with <name> on <date>
-**Author:** FDE
-**Status:** draft
-**Source revision:** <repo>@<short SHA>, or "no repository yet"
-**Confidence:** <what is confirmed, inferred, or unverified>
+# Upgrade matrix — Java 11 / Spring Boot 2.7 → Java 21 / Spring Boot 3.3
 
-## Compatibility matrix
-| Dependency | Current | Needed | Available? | Status |
+## Executive verdict
+PCI security-patch EOL hits `2026-07-31` (extended vendor support quoted at `$48k/yr`, escalated to `team:eng-leadership`). Compatibility analysis surfaced **3 hard blockers** — an abandoned XML library, an internal auth lib owned by `team:platform`, and a **BSL license change** on a caching client — plus a **Redis session-serialization rollback hazard** (`javax` → `jakarta` class names) requiring keyspace prefixing before canary `[confirmed]`[^dep-tree][^dockerfile].
+
+```mermaid
+flowchart TD
+  G1["1. Nexus Mirror Allowlist + License Swap"] --> G2["2. Upgrade JUnit/Testcontainers + CI Dual Matrix (11 & 21)"]
+  G2 --> G3["3. Replace legacy-xml + Wait internal-auth-lib 3.0"]
+  G3 --> G4["4. OpenRewrite Mechanical Commit (javax->jakarta) to Boot 3.0 -> 3.3"]
+  G4 --> G5["5. Redis Keyspace v2 Prefix + Canary Rollout"]
+```
+
+## Compatibility, license, mirror & ABI matrix
+| Dependency / Layer | Current | Target | Mirror / License / ABI Check | Status & Owner |
 |---|---|---|---|---|
-| framework-core | 2.7 | 3.2 | yes | direct upgrade |
-| internal-auth-lib | 1.4 | 2.0 | **not yet** | **blocked — Team Platform, ETA <date>** |
-| legacy-xml-parser | 1.1 | — | **abandoned 2019** | **replacement needed — size separately** |
-| test-framework | 4.x | 5.x | yes | **do first — else upgrading blind** |
+| `spring-boot-starter-parent` | 2.7.18 | 3.3.4 | In Nexus; Apache-2.0 | Direct via 3.0 intermediate (`team:payments-eng`) `[confirmed]`[^dep-tree] |
+| `internal-auth-lib` | 1.4.2 | 3.0.0 | Internal repo; Jakarta migration in progress | **Blocker** — `team:platform`, ETA `2026-05-15` |
+| `legacy-xml-parser` | 1.1.0 | — | Abandoned 2019; **CVE-2025-XXXX reachable** at `XmlImport.java:84` | **Blocker — replace** with Jackson XML (`team:payments-eng`) |
+| `cache-client-pro` | 4.2 | 6.0 | **License changed Apache-2.0 → BSL 1.1** | **Blocked by Legal** — swap to OSS alt (`team:legal`) |
+| Container base OS | `debian:11` | `debian:12-slim` | **OpenSSL 3.0 drops TLS 1.0/1.1 & legacy MD5**; native `tcnative` wheel rebuild needed | Verify partner TLS endpoints (`team:infra-ops`) `[confirmed]`[^dockerfile] |
 
-## Blockers
-| # | Blocker | Impact | Plan | Owner |
-|---|---|---|---|---|
-| 1 | `legacy-xml-parser` abandoned | Used in 6 places | Replace with <x> — separate work item | FDE |
-| 2 | `internal-auth-lib` not ready | Hard blocker | Team Platform; chase weekly | FDE |
+## Mechanical vs semantic changes & rollback guard
+- **Mechanical (automated):** Run **OpenRewrite** `UpgradeSpringBoot_3_3` in isolated PR; CI runs dual-version matrix (`temurin-11` + `temurin-21`) until cutover.
+- **Semantic changes to verify:** Trailing-slash URL matching disabled by default (`4` public endpoints); `jakarta.servlet` filter ordering; strict ISO date parsing.
+- **Serialized-state rollback guard:** Spring Session Redis payloads store class names (`javax.servlet` vs `jakarta.servlet`) — rolling back to Boot 2.7 crashes on 3.3 session blobs. **Mitigation:** Switch to JSON serializer (`GenericJackson2JsonRedisSerializer`) and key prefix `sess:v2:` in a pre-upgrade release.
+- **Deferred noise:** 112 deprecation warnings logged in backlog ticket `PAY-910` (excluded from upgrade PRs).
 
-## Order
-1. Test framework 4 → 5 *(so we can verify anything)*
-2. Replace `legacy-xml-parser`
-3. Wait on `internal-auth-lib`
-4. framework-core 2.7 → 3.0 → 3.2 *(intermediate has migration tooling)*
-5. Module-by-module cutover
+## Gaps and unknowns
+- Internal Nexus mirror approval lead time for 3 new Jakarta artifacts is `[unverified]` (typical SLA 10 business days) — owner: `team:infosec`.
+- Whether 2 legacy banking partners still negotiate OpenSSL-3-deprecated ciphers is `[unverified]` — owner: `team:partner-ops`.
 
-## Semantic changes to verify
-| Change | Where it bites | Verified |
-|---|---|---|
-| Default date parsing now strict | 4 endpoints accept loose ISO | ⏳ |
-| Map iteration order no longer insertion-ordered | Report generation | ⏳ |
+## Related concepts
+- Environment setup: [/01-environment.md](/01-environment.md) *(if `fde-core` installed)*
+- Incremental routing: [/06b-change-log.md](/06b-change-log.md) (`refactor-seams`)
 
-## Deferred
-<Deprecation warnings recorded, not fixed. Next upgrade's work.>
+[^dep-tree]: `cmd:./mvnw dependency:tree (2026-04-09)`
+[^dockerfile]: `repo:Dockerfile:1-28`
 ```
 
 ## Common traps
 
-**Planning it like feature work.** Fixed scope, external deadline, transitive risk. Different shape.
-
-**Estimating the direct change.** The work is the fallout, and the matrix is how you size it.
-
-**Not building the matrix.** Turns a bounded list into an unbounded series of surprises.
-
-**Upgrading before the test framework.** You've removed the only way to verify anything.
-
-**Missing abandoned dependencies.** Each is a replacement project hiding inside the upgrade.
-
-**Fixing every deprecation warning.** Makes the change unreviewable, which is where a semantic break would have been caught.
-
-**Confusing "test asserted old behavior" with "behavior is now wrong."** Identical symptoms, opposite meanings.
-
-**Trusting compilation.** Semantic changes keep the signature and change the meaning.
-
-**Not asking about extended support.** Frequently available, rarely considered, converts a deadline into a budget question.
+- **Estimating the direct bump instead of transitive fallout.** Abandoned libs, internal shared packages, and mirror approvals dominate elapsed time.
+- **Ignoring air-gapped Artifactory/Nexus approval lead time.** A two-week InfoSec vetting queue discovered mid-sprint blows the deadline.
+- **Missing license shifts (BSL/SSPL/AGPL) or base-OS OpenSSL 3 / glibc ABI breaks.** Both block release late if omitted from the matrix.
+- **Rolling back across incompatible serialized state.** New Redis sessions, Kafka payloads, or Java/Pickle blobs can crash old pods on rollback.
+- **Mixing codemod noise with semantic fixes and deprecation cleanups.** Unreviewable diffs hide the one silent behavior change that causes an outage.
+- **Upgrading before the test runner works on the target runtime.** Removes the only safety net.

@@ -1,188 +1,160 @@
 ---
 name: nfr-baseline
-description: Make non-functional requirements explicit and measurable before build starts - latency and throughput targets, data sensitivity classification, audit and retention obligations, observability needs, and failure and degradation behavior - each written as something you can actually test. Use before building anything user-facing or load-bearing, when a spec covers behavior but not performance or security, before a design decision that depends on scale, or when you suspect an NFR will surface as a launch blocker. Measure the current baseline first, because a target without a baseline is guesswork.
+description: "Establish measured current baselines and testable non-functional requirements covering latency, scale, availability, data sensitivity, compliance, observability, and extended categories before build starts. Use before designing or building user-facing, load-bearing, or regulated changes when the spec lacks performance, security, or operability targets. Not for measuring post-build compliance (nfr-validation) or pre-build threat modeling (security-architecture-review)."
 ---
 
 # NFR baseline
 
-Making the unwritten requirements testable, before they become launch blockers.
+Making unwritten requirements measurable before they become launch blockers.
 
 ## Why this exists
 
-Non-functional requirements have a characteristic failure pattern: nobody states them, everybody assumes them, and they surface two days before go-live as a blocker. The security review that needs three weeks' notice. The performance target nobody measured. The audit trail a regulator requires and the schema can't produce.
+Non-functional requirements follow a predictable failure pattern: nobody states them, everyone assumes them, and they surface two days before go-live — a three-week security review, an unmeasured latency target, or an audit trail the schema cannot produce.
 
-They're skipped because they feel like process, and because the people who hold them — security, compliance, DBAs, SRE — aren't in the room when the requirement is written.
+Two rules prevent this: **measure today's baseline first** (a target without a baseline is guesswork), and **write every NFR as a testable condition** ("Refund p95 < 1.0s at 50 req/s", never "should be fast").
 
-The specific mistake is stating them unmeasurably. "The system should be fast" cannot be tested, so it will not be tested, so it will be argued about at the worst possible moment. "Refund p95 under 1.0s at 50 requests/second" can be tested, and either passes or doesn't.
+## When this applies / when it doesn't
 
-**Measure the current baseline first.** A target set without knowing today's number is invented, and it's usually either trivially met or impossible.
+Use before building anything user-facing, load-bearing, or touching personal data, money, auth, or an audit trail; or when a design decision depends on scale, cost, or compliance.
 
-## When this applies
-
-- Before building anything user-facing or load-bearing
-- The spec covers behavior but not performance, security, or operability
-- A design decision depends on scale or data sensitivity
-- Anything touching personal data, money, or an audit trail
-
-## When it doesn't
-
-- Internal tooling with no meaningful load, data sensitivity, or availability need
-- A change to something whose NFRs are already documented and unchanged
-- Spikes
+Skip for throwaway spikes, trivial internal tooling with no load/sensitivity/availability need, or changes whose existing NFRs are documented and unaffected.
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and follow `../_shared/okf-conventions.md`.
 
 - `<workspace>/03-requirements.md` — functional scope
-- `<workspace>/02-system-map.md` — where things live and what's exposed
-- Access to monitoring, if it exists, for the baseline measurement
+- `<workspace>/02-system-map.md` — components, stores, and exposure
+- Monitoring/APM/warehouse access where available for current baselines
 
 ## Procedure
 
-### 1. Measure the current baseline
+### 1. Measure the current baseline first
 
-Before setting any target, establish today's number. Sources, cheapest first: existing APM or monitoring dashboards, log-derived timings, database query statistics, or a crude measurement you take yourself.
+Collect today's numbers cheapest-first: APM dashboards, log-derived timings, database query stats, or a bounded measurement you run yourself. Record value, source, and observation window.
 
-Where nothing is measurable, record the missing baseline as a gap; do not invent today's number. Propose a measurement method and identify what must be instrumented before validation. If `fde-operate` is installed, use `observability-gap` in its pre-release mode; otherwise record the instrumentation work and owner here. This does not require an incident or a release-readiness artifact, and a target awaiting agreement is not a measured baseline.
+If nothing is measurable, record the missing baseline as an `[unverified]` gap — never invent today's number. Propose how to instrument it: use `observability-gap` *(fde-operate)* in pre-release mode if installed, or log the instrumentation owner here.
 
-Record baselines with the same discipline as everything else: the number, where it came from, and over what period.
+### 2. Sweep core and extended NFR categories
 
-### 2. Work through the categories
+Review every core category below, then check `references/nfr-categories.md` (accessibility/WCAG, i18n/l10n, FinOps & LLM unit economics, OSS license/SBOM/CVE SLAs, DR/BCP/backup-restore, eventual-consistency budgets). Spend five minutes confirming non-applicable categories so none hide as late blockers:
 
-Most of these will not apply. Go through all of them anyway — the value is in the five minutes spent confirming that one doesn't, because that's how you find the one that does.
+- **Performance:** percentile latency (p95/p99, never mean) at stated peak load; batch completion deadlines.
+- **Scale & growth:** current volume, projected horizon, and where the design breaks.
+- **Availability & DR:** written SLA, graceful degradation when each dependency fails, RPO/RTO.
+- **Data sensitivity:** field classification (personal/financial/health), transit/rest encryption, retention/erasure, cross-border residency.
+- **Audit & compliance:** who/what/when/before-after logging, retention, tamper-evidence, existing regulatory scope (SOX/PCI/HIPAA/GDPR).
+- **Observability:** failure metric, alert destination, and **silent-failure analysis** (what breaks without paging anyone).
+- **Operability:** owning on-call team, manual override/kill-switch, runtime config/feature flags.
 
-**Performance**
-- Latency target, as a percentile, at a stated load. Averages hide everything that matters.
-- Throughput — requests, messages, or records per unit time, at peak not average
-- Batch completion windows: "must finish before 07:00" is a real and testable requirement
+### 3. Write each NFR as a testable statement
 
-**Scale and growth**
-- Current volume, and expected growth over a stated horizon
-- Where the design breaks — the volume at which the approach stops working. Worth knowing even when it's far away.
-
-**Availability**
-- Uptime expectation, and whether one actually exists in writing
-- Acceptable degradation: what should still work when a dependency is down
-- Recovery time and recovery point objectives, if anything is stateful
-
-**Data sensitivity** — the category that most often carries a long lead time
-- Classification of every field involved: personal, financial, health, or none
-- Encryption in transit and at rest, and whether that's already handled by the platform
-- Retention and deletion obligations, including the right to erasure
-- Cross-border transfer restrictions, which quietly constrain where things can be hosted
-
-**Audit and compliance**
-- What must be logged, in what detail, retained for how long
-- Who must be able to prove what, to whom
-- Whether the change touches anything in an existing regulatory scope. A system already in SOX or PCI scope brings its controls with it.
-
-**Observability**
-- What metric moves when this breaks
-- What alert fires, and to whom
-- Whether a failure would be **silent** — the single most important question here
-
-**Operability**
-- Who runs this, and can they
-- What manual intervention is possible when it goes wrong
-- Configuration and feature-flag control at runtime
-
-### 3. Write each as a testable statement
-
-The whole point. Every NFR needs a metric, a target, and a condition.
+Every applicable NFR needs a **metric, target, and condition**:
 
 | Unusable | Testable |
 |---|---|
-| "Should be fast" | "Refund p95 < 1.0s at 50 req/s sustained" |
-| "Must be secure" | "No PII in application logs; verified by log scan against the field list" |
-| "Should handle growth" | "Correct behavior at 10× current volume (400k orders/day)" |
-| "Needs an audit trail" | "Every refund records actor, timestamp, before/after amount; retained 7 years" |
-| "Should degrade gracefully" | "With the FX service down, refunds in the original currency still succeed" |
+| "Should be fast" | "Refund p95 < 1.0s at 50 req/s sustained over 30 min" |
+| "Must be secure" | "Zero PII fields in app logs; verified by automated log scan" |
+| "Degrade gracefully" | "With FX service down, original-currency refunds still return 200" |
 
-Apply the same test as acceptance criteria: **could someone else check this and get the same answer?**
+Apply the check: **could another engineer test this and get the same pass/fail answer?**
 
-**Stop** when every category is either a testable row or a one-line "Not applicable." Do not essay the ones that don't apply.
+### 4. Identify requirement holders and long lead times
 
-### 4. Find who holds each requirement
+Sponsors rarely own NFRs — security owns classification, compliance owns retention, SRE/DBA owns availability and schema review. Use `ownership-map` to name the role holding each NFR and capture **review lead times now**, feeding them directly into `change-control-navigation` and `delivery-plan`.
 
-Many NFRs aren't the sponsor's to set. Security classifications come from security, retention from compliance or legal, availability from whoever owns the SLA.
+### 5. Separate Must from Should
 
-Identify the holder for each — `ownership-map` helps — and **find out the lead time for their involvement now**. A security review needing three weeks' notice is a scheduling fact that must enter the delivery plan immediately, not a discovery to be made at go-live.
+For each row, ask: **what happens if we miss this at go-live?** Mark **must** (release blocker / regulatory control) vs **should** (preference / tradable), and name the decision-maker.
 
-### 5. Separate the real from the aspirational
+### 6. Hand off to downstream gates
 
-Some stated NFRs are genuine constraints; others are preferences that will not actually block a release. Confusing them wastes effort in both directions.
+Route these targets explicitly: pre-build threat/ARB review (`security-architecture-review`), test-data volume/masking needs (`test-data-strategy`), runtime verification (`nfr-validation`), pre-release data-handling check (`security-compliance-check`), and governance scheduling (`change-control-navigation`, `delivery-plan`).
 
-Ask, for each: **what happens if we miss this?** A regulatory retention requirement and an aspirational latency target both look like requirements on paper and behave completely differently in a go/no-go conversation.
-
-Mark each **must** or **should**, and record who decides.
-
-### 6. Hand them to verification
-
-Each NFR becomes a row in `07-verification.md` needing a measurement, and `release-readiness` rates the category. An NFR that never reaches the verification plan will not be checked — which is exactly how they become launch blockers.
+**Stop** when every core and applicable extended category has either a testable requirement row (with holder, must/should, and baseline or baseline gap) or a one-line "Not applicable" rationale, and all long-lead reviews are logged. Do not write essays on excluded categories.
 
 ## Output template
 
 Write to `<workspace>/03b-nfrs.md`:
 
 ```markdown
-# Non-functional requirements — <scope>
+---
+type: Specification
+title: Non-Functional Requirements — Multi-Currency Refunds
+description: Measured baselines, testable NFRs, silent-failure analysis, and review lead times for multi-currency refunds.
+tags: [nfr, baseline, performance, compliance, observability]
+status: draft
+generated:
+  by: fde-skills/nfr-baseline
+  at: "2026-03-14T11:00:00Z"
+sources:
+  - id: reqs
+    resource: /03-requirements.md
+    title: Requirements Specification
+  - id: sys-map
+    resource: /02-system-map.md
+    title: System Map
+  - id: apm-30d
+    resource: "APM dashboard: payments-api (30-day rolling window)"
+    title: Payments API 30-Day Baseline
+x-fde-engagement: payments-modernization
+x-fde-source-revision: payments-api@a3f9c1
+x-fde-confidence: "Latency and volume baselines [confirmed] via APM/warehouse; FX degradation target and security classification [unverified] pending holder sign-off."
+x-fde-owner: "team:payments-sre"
+x-fde-skill: nfr-baseline
+---
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** draft | confirmed by <name>
-**Confidence:** <which are confirmed with the holder vs. assumed>
-**Source revision:** <repo>@<short SHA>, or "no repository yet"
+# Non-Functional Requirements — Multi-Currency Refunds
 
-## Baseline
-| Aspect | Current | Source | Period |
-|---|---|---|---|
-| Refund p95 | 0.7s | APM dashboard | 30 days |
-| Refund volume | 40k/day, peak 3k/h | warehouse query | 90 days |
-| PII in logs | none observed | log scan, 7 days | — |
+## Executive Verdict
+Current refund latency (p95 0.70s at 3k/h peak) leaves 300ms of headroom under the 1.0s target `[confirmed]`[^apm-30d]. Two long-lead gates drive the schedule: a 3-week Security classification review and a 10-day DBA schema review (feed immediately into `delivery-plan` and `change-control-navigation`). The highest operational risk is silent currency mismatch, currently undetectable until month-end reconciliation.
+
+## Measured Baselines
+| Aspect | Current Value | Source | Window | Confidence |
+|---|---|---|---|---|
+| Refund p95 / p99 | 0.70s / 1.45s | APM dashboard | 30 days | `[confirmed]`[^apm-30d] |
+| Refund volume | 40k/day (peak 3k/h) | Warehouse `agg_refunds_90d` | 90 days | `[confirmed]` |
+| PII in app logs | 0 matches on field regex | Redacted 7-day log sample | 7 days | `[inferred]` |
 
 ## Requirements
-
-| # | Category | Requirement (testable) | Must/Should | Holder | Confirmed |
+| ID | Category | Testable Requirement | Priority | Holder | Status |
 |---|---|---|---|---|---|
-| N1 | Performance | Refund p95 < 1.0s at 50 req/s | must | Platform SRE | ✅ 03-14 |
-| N2 | Data | `currency` is not PII; no classification change | must | Security | ⏳ requested 03-12 |
-| N3 | Audit | Refund records actor + before/after; retained 7y | must | Compliance | ✅ existing control |
-| N4 | Observability | Failure detected within 5 min via `refund_errors` | should | FDE | — |
-| N5 | Degradation | FX service down → original-currency refunds still succeed | should | Product | ⏳ |
+| N1 | Performance | Refund p95 < 1.0s at 50 req/s sustained (30 min) | Must | `team:platform-sre` | Confirmed 2026-03-14 |
+| N2 | Data sensitivity | `currency` classified non-PII; no residency expansion | Must | `team:security-arch` | Pending review |
+| N3 | Audit | Every refund logs actor, timestamp, before/after amount; 7y retention | Must | `team:compliance` | Existing control |
+| N4 | Observability | Refund currency errors page `team:payments-oncall` within 5 min | Should | `team:payments-sre` | Draft |
+| N5 | Degradation | FX service down → original-currency refunds still return HTTP 200 | Must | `team:product-payments` | Pending confirmation |
+| N6 | Supply chain | Zero Critical/High CVEs and approved OSS licenses on release digest | Must | `team:appsec` | CI gate |
 
-## Long-lead involvement
-| Who | What | Lead time | Requested |
-|---|---|---|---|
-| Security | Classification review | 3 weeks | 03-12 |
-| DBA | Schema review | 2–11 d | not yet |
+## Long-Lead Involvement & Downstream Handoffs
+| Holder | Gate / Review | Lead Time | Requested | Downstream Skill |
+|---|---|---|---|---|
+| `team:security-arch` | Data classification & ARB | 3 weeks | 2026-03-12 | `security-architecture-review`, `security-compliance-check` |
+| `team:dba` | Additive migration & `EXPLAIN` review | 2–10 days | Not yet | `change-control-navigation`, `delivery-plan` |
+| `team:platform-sre` | Staging load & fault-injection slot | 5 days | Not yet | `nfr-validation` |
 
-## Silent-failure analysis
-<Which failures would NOT be noticed, and what it would take to notice them. Usually the most valuable section.>
+## Silent-Failure Analysis
+- **Wrong refund currency persisted:** Currently no schema constraint or real-time metric compares `refund.currency` to `order.currency`; corruption would go undetected until month-end finance recon (up to 30 days) `[confirmed: RefundService.java:88]`.
 
-- A refund stored with the wrong currency would be **silent** — no validation, no alert. Detected at month-end reconciliation, up to 30 days later.
+## Not Applicable (Swept)
+- **WCAG/a11y:** Backend API change only; no UI surfaces modified.
+- **LLM unit economics:** No model inference in refund path.
 
-## Not applicable
-<Categories considered and excluded, with a one-line reason. Prevents re-litigating.>
+## Gaps and unknowns
+- Current production FX gateway p99 latency and timeout budget are `[unverified]` — owner `team:platform-sre` to pull 30-day FX APM stats before `nfr-validation`.
+- DR restore time (RTO) for `payments-db` last tested >14 months ago `[unverified]` — owner `team:dba` to confirm current rehearsal record.
+
+## Related concepts
+- Requirements: [03-requirements.md](/03-requirements.md)
+- System map: [02-system-map.md](/02-system-map.md)
+- Downstream: `security-architecture-review`, `nfr-validation`, `security-compliance-check`, `change-control-navigation`, `delivery-plan`
+
+[^apm-30d]: Payments API APM 30-day rolling dashboard (2026-02-12 to 2026-03-14).
 ```
 
 ## Common traps
 
-**Setting a target without a baseline.** Invented numbers are either trivially met or impossible, and both waste effort.
-
-**Unmeasurable statements.** "Should be fast" will not be tested and will be argued about at go-live.
-
-**Averages instead of percentiles.** The mean hides exactly the behavior users notice.
-
-**Skipping the categories that seem irrelevant.** The five minutes confirming one doesn't apply is how you find the one that does.
-
-**Missing the lead times.** A three-week security review discovered at go-live is a three-week slip.
-
-**Not asking who holds the requirement.** You cannot set a data classification, and guessing at one is worse than asking.
-
-**Confusing must with should.** They behave completely differently in a go/no-go, and conflating them wastes effort in both directions.
-
-**Skipping the silent-failure question.** A failure nobody detects is far more dangerous than one that pages someone at 3am.
-
-**NFRs that never reach the verification plan.** Then they aren't checked, and they resurface as blockers.
+- **Setting targets without measuring today's baseline** or using averages instead of p95/p99 percentiles.
+- **Skipping extended categories (`references/nfr-categories.md`)** and discovering an OSS license, FinOps cap, or WCAG blocker at go-live.
+- **Missing review lead times** — a 3-week security review discovered at release is a 3-week slip.
+- **Omitting silent-failure analysis** or failing to pass NFR rows into `nfr-validation` and `07-verification.md`.

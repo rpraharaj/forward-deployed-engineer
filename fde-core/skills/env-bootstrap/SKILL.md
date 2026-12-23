@@ -1,202 +1,154 @@
 ---
 name: env-bootstrap
-description: Get a working build, test, and run loop in an unfamiliar repository on a locked-down machine - read the CI config as ground truth for how the software is actually built, check toolchain versions against the repo's pins, configure internal registries and proxies, start required services, and record every workaround discovered so the next person does not rediscover them. Use on the first day in a repo, when a build fails and you do not know why, when tests will not run locally, when someone says "it works on my machine", or when onboarding documentation is missing or stale. Produces the environment doc the rest of the engagement depends on.
+description: "Establish a verified local build, test, and run loop in an unfamiliar repository — reading CI as ground truth, checking devcontainers/Nix/mise/asdf, Git LFS/submodules, ARM64/x86_64 architecture mismatches, registries/proxies, and recording exact test baselines and workarounds. Use on day one in a repo or when builds/tests fail locally. Not for code-only recon (repo-recon) or CI-only failures after a green local build (ci-forensics)."
 ---
 
 # Environment bootstrap
 
-Getting to a green build in someone else's repository.
+Getting to a verified green build and test baseline in someone else's repository.
 
 ## Why this exists
 
-You cannot map, change, or verify a system you cannot run. Bootstrap is therefore the first hard gate of an engagement, and in enterprise environments it routinely eats two or three days — not because it's difficult, but because the knowledge is distributed: a version pin in one file, a registry credential in someone's shell profile, a service dependency nobody documented, and a workaround that exists only in a senior engineer's muscle memory.
+You cannot safely change or characterize code you cannot build and test. In enterprise repos, bootstrap routinely eats days because knowledge is scattered across CI workflows, version pins, private registries, LFS assets, and tribal workarounds. Recording every command, pin, baseline failure, and workaround in `01-environment.md` turns a three-day ritual into a ten-minute quickstart for every subsequent session and teammate.
 
-The second reason this skill exists is durability. Every FDE who bootstraps a repo discovers the same six workarounds and writes down none of them. `01-environment.md` is how that stops.
+## When this applies / when it doesn't
 
-## When this applies
-
-- First day in a repository
-- Build or tests fail locally and the cause isn't obvious
-- "It works on my machine"
-- Onboarding docs are missing, stale, or wrong
-
-## When it doesn't
-
-- The build already works and you can run the tests
-- You only need to read code, not run it — `repo-recon` doesn't require a working build
-- The failure is in CI rather than locally — that's `ci-forensics` *(fde-operate)*
+**Applies:** First day in a repository; build or tests fail locally; "it works on my machine"; onboarding docs are missing or stale.
+**Does not apply:** Build and tests already pass locally; read-only code mapping (`repo-recon`); CI fails after local tests pass (`ci-forensics` *(fde-operate)*).
 
 ## Prerequisites
 
-Resolve `<workspace>` before reading or writing artifacts: read `../_shared/workspace-conventions.md` and follow its location and header rules. All artifact paths below use that resolved workspace. Preserve existing sections when appending.
+Resolve `<workspace>` using `../_shared/workspace-conventions.md` and `../_shared/okf-conventions.md`. Read `../_shared/stack-detection.md`, `../_shared/enterprise-constraints.md`, and `../_shared/agent-context.md`.
 
-Read `00-engagement.md`. Check `00b-access.md` too — a missing registry credential is an access problem wearing a build problem's clothes, and diagnosing it as the latter wastes a day.
+- `<workspace>/00-engagement.md` — confirms which module/service matters so you do not over-invest
+- `<workspace>/00b-access.md` — a missing registry token or proxy allowlist is an access blocker, not a compiler bug
 
 ## Procedure
 
-### 1. Read the CI config before anything else
+### 1. Read CI configuration as ground truth
 
-The highest-value step, and the one most people skip in favour of guessing at a build command.
+CI is the only build specification verified continuously. Use `../_shared/stack-detection.md` to locate the real build workflow and copy verbatim: exact build/test commands + flags/profiles, pinned toolchain versions, required service containers, env var and secret *names* (never values), and pre-build setup scripts.
 
-CI configuration is **the only executable statement of how this software is actually built** that has to work every day. A README records what was true when someone last cared; CI is verified continuously.
+### 2. Audit stack pins, dev-env managers, LFS/submodules, and CPU architecture
 
-Find the real build workflow using the triage in `../_shared/stack-detection.md` — mature repositories accumulate twenty automation workflows around one that builds. From it, extract:
+Run the three-layer pin survey in `../_shared/stack-detection.md` (pin file -> manifest field -> CI setup action) and additionally check four common silent traps:
+- **Reproducible env managers:** `.devcontainer/devcontainer.json`, `flake.nix` / `shell.nix`, `mise.toml`, `.tool-versions` (`asdf`), `Brewfile`, `Makefile` bootstrap targets.
+- **Git LFS & submodules:** check `.gitmodules` and `.gitattributes` (`filter=lfs`) — missing LFS pulls leave pointer stub files that cause baffling parser/test errors.
+- **CPU architecture (`ARM64` vs `x86_64`):** inspect `uname -m` against native dependencies, prebuilt binaries, and Docker base images (`--platform linux/amd64` or Rosetta/QEMU requirement).
+- **Repo wrappers & lockfiles:** always use `./mvnw`, `./gradlew`, and the exact package manager matching the committed lockfile so you never dirty the lockfile.
 
-- The exact build and test invocation, with flags and profiles
-- Toolchain versions, which are usually pinned here and nowhere else
-- Service containers the tests need
-- Environment variables and secret **names**
-- Any setup step that runs before the build
+### 3. Check registries, proxies, services, and local config
 
-Copy the commands verbatim rather than paraphrasing them. The flags matter — a profile or a `-P` argument is frequently the difference between a build that works and one that doesn't.
+If resolution fails or hangs, check internal registry configs (`../_shared/stack-detection.md`) and proxy/CA cert settings (`../_shared/enterprise-constraints.md`). Missing credentials belong in `00b-access.md`. **Never disable TLS verification** to get past a corporate proxy.
 
-### 2. Detect the stack and its pins
+Start required local services (`docker-compose.yml` / CI services) or confirm the team's non-Docker stub/dev profile. Record config/secret *locations* only (`.env.example`, Vault paths — never values).
 
-Follow `../_shared/stack-detection.md`. Two things specifically:
+### 4. Climb the build ladder — with a 2–3 attempt blocked-loop stop rule
 
-**Sub-manifest count.** One root manifest and a hundred below it is a workspace, and building a single module may not be a supported operation. Establish this before trying.
+Work upward and log deviations **as they happen**: (1) dependencies resolve -> (2) compiles -> (3) unit tests -> (4) integration tests -> (5) starts -> (6) responds.
 
-**Version pins.** Run the three-layer survey in `../_shared/stack-detection.md` (dedicated pin file → manifest field, including the workspace/root hoist → CI toolchain install). Compare each against what's actually installed.
+**Blocked-loop stop rule (2–3 attempts):** If the same toolchain, registry, container, or arch failure persists after **2–3 distinct diagnostic attempts** without isolating a local fix, **stop looping immediately**. Record the exact command, stderr excerpt, hypotheses ruled out, and missing prerequisite in `01-environment.md` (and `00b-access.md` if network/credential-gated), then escalate or pivot to unblocked work.
 
-An empty dedicated-file grep is **not** "unpinned." That command is layer 1 only. The version is often a field in the manifest you already opened, or a matrix key in the workflow from step 1.
+### 5. Record a `[confirmed]` test baseline & stop at "good enough"
 
-Version mismatch is the single most common bootstrap failure, and the answer is nearly always already written down.
+Run the test command required for your engagement scope (skip heavy 6-container E2E suites if your task is unit-scoped, and state the limit explicitly). **Every test baseline claim must be `[confirmed]` with the exact command run and observed output summary** (passed / pre-existing failures / skipped / runtime).
 
-### 3. Prefer the repository's own tooling
+### 6. Persist into the working guide (and qualify repo doc fixes)
 
-Use the repository's own wrapper and the lockfile's package manager — names and pins live in `../_shared/stack-detection.md`. On a locked-down machine the global tool is frequently the wrong major version.
+Copy verified build/test/run commands into the working guide selected by `../_shared/agent-context.md` (existing project guide or `<workspace>/repo-guide.md`). If you found a stale `README` or missing `.env.example`, record it under `Gaps worth fixing` — **only edit repository files or open a fix PR when repository edits are explicitly authorized**.
 
-**Match the package manager to the lockfile.** Using the wrong one rewrites the lockfile and produces an enormous, unreviewable diff — a memorable way to introduce yourself.
-
-### 4. Registries and proxies
-
-If dependency resolution fails or hangs, this is usually why. See `../_shared/enterprise-constraints.md`.
-
-Check for internal registry configuration in the files `../_shared/stack-detection.md` lists for this stack. Two failure modes: you lack credentials for the internal registry (an access problem — record it in `00b-access.md`), or the package genuinely isn't mirrored (a request with a lead time).
-
-Never resolve a TLS error by disabling verification. It gets committed, and it's a finding in any subsequent audit.
-
-### 5. Start what the build needs
-
-`docker-compose.yml` and the CI config's service containers tell you what must be running — databases, brokers, caches, stubbed downstreams.
-
-If Docker isn't available, find out what the team does instead: a shared dev database, an in-memory substitute, a profile that stubs the dependency. Ask rather than inventing an approach.
-
-### 6. Config and secrets
-
-Establish where configuration comes from for a local run, and where secrets come from. **Record locations, never values** — see `../_shared/workspace-conventions.md`.
-
-An `.env.example` or a `application-local.yml` is the intended path. Where none exists, that's a gap worth fixing on the way out — see step 9.
-
-### 7. Build, test, run — recording as you go
-
-Work up the ladder, and **keep a log while you go, not afterwards**:
-
-1. Dependencies resolve
-2. It compiles
-3. Unit tests pass
-4. Integration tests pass
-5. It starts
-6. It responds to something
-
-Write down every deviation from the documented path the moment you hit it. By the time you're finished you will have forgotten two of them, and those two are exactly what the next person needs.
-
-Record the **baseline honestly**: which tests pass, which already fail, and how long the suite takes. Pre-existing failures are normal in enterprise repositories, and knowing about them now saves an hour later proving your change didn't cause them. `safe-change` reads this.
-
-### 8. Stop at "good enough for the task"
-
-You don't always need the full stack. If the work is a unit-testable change in one module, compiling and running that module's tests is sufficient — spending a day getting end-to-end integration tests running against six containers is over-investment.
-
-State explicitly what you got working and what you didn't, so a later reader knows the limits of what's been verified.
-
-### 9. Leave it better
-
-If the bootstrap took a day and the fix was three lines in a README, contribute the three lines. It's cheap, it's visible, and it's the kind of thing that makes a team glad you're there. Where the gap is bigger — a missing `.env.example`, a broken setup script — raise it rather than silently working around it.
-
-Copy the verified build/test/run commands into the working guide selected by `../_shared/agent-context.md` (existing project instructions, or `<workspace>/repo-guide.md`). That is what stops the next session rediscovering the flags. A CI-only failure after a local green build is `ci-forensics` *(fde-operate)*.
+**Stop** when either (a) the required rung of the build/test ladder is green with a `[confirmed]` command+output baseline and working guide updated, OR (b) the 2–3 attempt blocked-loop stop triggers and the blocker is documented with exact error evidence and next owner.
 
 ## Output template
 
 Write to `<workspace>/01-environment.md`:
 
-```markdown
+````markdown
+---
+type: Environment Guide
+title: Environment — <repo>
+description: Verified local toolchain, architecture/LFS requirements, quickstart commands, confirmed test baseline, and workarounds.
+tags: [environment, bootstrap, build-baseline]
+status: draft
+generated:
+  by: fde-skills/env-bootstrap
+  at: "<YYYY-MM-DDTHH:MM:SSZ>"
+sources:
+  - id: ci
+    resource: ".github/workflows/ci.yml"
+    title: CI build and test workflow
+  - id: test-run
+    resource: "pytest -q tests/unit (142 passed, 2 failed, 11.4s)"
+    title: Local unit test baseline execution
+x-fde-engagement: <engagement-slug>
+x-fde-source-revision: <repo>@<short-SHA>
+x-fde-confidence: "Build and unit suite confirmed via local run; integration suite blocked on internal Artifactory image (logged)"
+x-fde-owner: "team:fde-delivery"
+x-fde-skill: env-bootstrap
+---
+
 # Environment — <repo>
 
-**Engagement:** <name>
-**Author:** FDE
-**Date:** <YYYY-MM-DD>
-**Status:** working | partial | blocked
-**Source revision:** <repo>@<short SHA>
-**Confidence:** <what you got running, what you didn't>
+## Executive verdict
+Dependencies resolve, project compiles, and unit tests run locally in 11.4s (`142 passed, 2 pre-existing failures`) `[confirmed]`[^test-run]. Integration tests are **blocked** after 2 diagnostic attempts due to an `x86_64`-only internal Docker base image requiring registry auth (`00b-access.md`).
 
-## What works
-- [x] Dependencies resolve
-- [x] Compiles
-- [x] Unit tests
-- [ ] Integration tests — blocked, see below
-- [x] Runs locally
+## Readiness ladder
+- [x] Dependencies resolve · [x] Compiles · [x] Unit tests (`[confirmed]`)
+- [ ] Integration tests — blocked on registry auth + `linux/amd64` image (`00b-access.md`)
+- [x] Local service starts with `--profile stub`
 
 ## Quickstart
-<Copy-pasteable, in order. Assume the reader has nothing.>
-
 ```bash
-# 1. toolchain
-# 2. dependencies
-# 3. services
-# 4. build
-# 5. test
-# 6. run
+# 1. Toolchain (mise.toml / .python-version)
+mise install && python3 --version   # Python 3.12.7
+# 2. LFS & dependencies (uv.lock)
+git lfs pull && uv sync --frozen
+# 3. Build & unit test
+uv run pytest -q tests/unit
 ```
 
-## Toolchain
-| Tool | Required | Pinned in | Notes |
+## Toolchain, env managers & host constraints
+| Component | Required | Pinned in | Host check |
 |---|---|---|---|
+| Python | 3.12.x | `.python-version`, `ci.yml` | 3.12.7 `[confirmed]`[^ci] |
+| Package manager | `uv` 0.5+ | `uv.lock` | Matches lockfile `[confirmed]` |
+| Env manager / LFS | `mise.toml`; Git LFS fixtures | `.gitattributes` | LFS pulled (14 MB) `[confirmed]` |
+| CPU architecture | `linux/amd64` for DB test container | `docker-compose.yml` | Host `arm64`; needs `--platform linux/amd64` `[confirmed]` |
 
-## Services required
-| Service | How to start | Needed for |
+## Configuration & services (locations only)
+| Item | Local source / Command | Notes |
 |---|---|---|
+| App config | `config/local.yml` | Stubs external FX gateway |
+| Internal registry token | Vault `secret/ci/pypi-ro` (location only) | Verified in `00b-access.md` |
 
-## Configuration
-| What | Source for local | Notes |
-|---|---|---|
-| DB connection | `application-local.yml` | |
-| API credentials | Vault `secret/<path>` — **location only** | |
-
-## Test baseline
-- **Passing:** <n> · **Pre-existing failures:** <n> · **Runtime:** <duration>
-- **Known failures:** <which, and whether they're expected>
+## Test baseline `[confirmed]`
+```bash
+uv run pytest -q tests/unit
+# 142 passed, 2 failed, 3 skipped in 11.42s (exit 1) [confirmed]
+# Pre-existing failures: test_legacy_fx_csv_export, test_dst_rollover (also xfail/known in ci.yml)
+```
 
 ## Workarounds discovered
-| Problem | Symptom | Fix | Why |
+| Problem | Symptom | Verified fix | Why |
 |---|---|---|---|
-| Wrong toolchain | Compiler rejects the crate (`rust-version` / `engines` / equivalent) | Install the version the manifest or CI named; do not invent a pin file | Global install was below the floor |
+| Missing LFS assets | `UnicodeDecodeError` loading fixture CSV | `git lfs pull` | Checkout only contained 130-byte LFS pointer |
+| Corporate CA proxy | `SSL: CERTIFICATE_VERIFY_FAILED` | Export `SSL_CERT_FILE=/etc/ssl/corp-ca.pem` | Never disable TLS verification |
 
-<This table is the most valuable part of this document. Be generous with it.>
+## Still blocked & gaps worth fixing
+- **Integration suite:** Registry pull returns `403` after 2 attempts — tracked in `00b-access.md` (owner: Platform Lead `team:platform`).
+- **Repo doc gap:** `README.md` omits `git lfs pull` — proposed 3-line patch ready once repo edits are authorized.
 
-## Still blocked
-| What | Why | Needs | Tracked in |
-|---|---|---|---|
+## Gaps and unknowns
+- Local parity of the two pre-existing unit failures against `main` CI nightly run is `[inferred]` from `ci.yml` markers — confirm on first CI run.
 
-## Gaps worth fixing
-<Missing docs, absent .env.example, broken setup script. Offer to fix rather than working around silently.>
-```
+## Related concepts
+- [Access register](./00b-access.md)
+- [Context strategy](./00c-context.md)
+````
 
 ## Common traps
 
-**Guessing the build command instead of reading CI.** CI is the only statement of the build that's verified daily.
-
-**Fighting a version mismatch you could have read.** Check all three pin layers before debugging the error.
-
-**Treating a missing `.nvmrc` / `rust-toolchain.toml` as unpinned.** Layer 1 returning nothing is the same silent-zero as searching the wrong extension. Read the manifest field and the CI setup action.
-
-**Wrong package manager for the lockfile.** Rewrites it, produces a huge diff, and is immediately visible.
-
-**Disabling TLS verification to get past a proxy error.** It gets committed, and it's an audit finding.
-
-**Not recording the workarounds.** The whole durable value of this skill. Write them down as you hit them — you'll forget by the end.
-
-**Not recording pre-existing test failures.** Then spending an hour proving they aren't yours.
-
-**Over-investing.** Getting six containers up for a change that needs one module's unit tests is a day you don't have.
-
-**Silently working around a missing `.env.example`.** Fixing it is cheap, visible, and the sort of thing that makes a team glad you arrived.
+- **Looping past 2–3 failed attempts** on an access/proxy/arch blocker instead of stopping and recording it.
+- **Skipping devcontainers/Nix/mise/asdf, Git LFS, or ARM64/x86_64 checks.**
+- **Editing README/lockfiles without edit authorization** or **disabling TLS verification**.
+- **Claiming tests pass without pasting the `[confirmed]` command and observed baseline counts.**

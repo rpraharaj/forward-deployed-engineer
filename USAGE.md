@@ -2,10 +2,10 @@
 
 [First-time walkthrough](START-HERE.md) · [Choose a playbook](playbooks/README.md) · [Who decides what](guides/human-agent-responsibilities.md) · [Practice projects](examples/README.md)
 
-**Currently built:** 65 skills across eight packs — `fde-core` (34) plus seven optional packs. Waves 5 and 6 remain experimental.
+**Currently built:** 75 skills across eight packs — `fde-core` (35) plus seven optional packs, writing OKF v0.3 engagement bundles.
 **Why it's shaped this way:** [DESIGN.md](DESIGN.md) · **What was tested:** [VALIDATION.md](VALIDATION.md)
 
-[Install](#install) · [Start a session](#start-in-your-working-project) · [Choose and invoke](#choose-and-invoke-a-skill) · [Worked walkthrough](#your-first-day) · [Review outputs](#review-and-continue) · [Resume](#resume-or-switch-agents) · [All 65 skills](#skill-reference) · [Troubleshooting](#troubleshooting)
+[Install](#install) · [Start a session](#start-in-your-working-project) · [Choose and invoke](#choose-and-invoke-a-skill) · [Worked walkthrough](#your-first-day) · [Review outputs](#review-and-continue) · [Resume](#resume-or-switch-agents) · [All 75 skills](#skill-reference) · [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -34,14 +34,14 @@ Add optional packs to `--packs`, for example `fde-core fde-data fde-ai`. The ins
 
 | Pack | Install when the engagement is | Skills |
 |---|---|---|
-| `fde-core` | general delivery lifecycle | 34 |
-| `fde-data` | data fitness, semantic definitions, analytics, pipelines and schema changes | 5 |
-| `fde-migration` | replatform, EOL upgrade, cutover, decommission | 4 |
-| `fde-platform` | integration, contract design, COTS (SAP/Salesforce/ServiceNow) | 3 |
-| `fde-operate` | running what you shipped — pipelines, watch, observability | 3 |
+| `fde-core` | general delivery lifecycle, discovery, and pre-build security architecture | 35 |
+| `fde-data` | data fitness, semantic definitions, analytics, pipelines, schema changes, reconciliation, and historical migration | 7 |
+| `fde-migration` | replatform, EOL upgrade, cutover, decommission, and legacy business-rule extraction | 5 |
+| `fde-platform` | customer VPC/environment audits, SSO/SCIM/RBAC identity integration, contracts, adapters, and COTS | 5 |
+| `fde-operate` | running what you shipped — CI/CD forensics, watch, observability, and blameless postmortems/RFOs | 4 |
 | `fde-product` | field feedback, reusable patterns, tenant variation and repeat deployments | 4 |
-| `fde-ai` | AI workflows, retrieval, prompts, tool use, human review, acceptance and diagnosis | 8 |
-| `fde-engage` | customer workshops, prototypes, demos and pilot preparation | 4 |
+| `fde-ai` | AI workflows, token/latency economics, retrieval, prompts, tool use, human review, evaluation, safety, red-teaming, and failure analysis | 10 |
+| `fde-engage` | customer workshops, prototypes, demos, pilot design/graduation, and production transition | 5 |
 
 The split is deliberate. Native skill hosts expose metadata before loading selected procedures, with discovery and context budgets that vary by host. Installing only what the engagement needs keeps that catalog focused.
 
@@ -432,9 +432,26 @@ These 15 experimental playbooks come in optional packs. Each example links to th
 
 **Field example.** If two sites use different definitions of a customer, establish the grain and history with `semantic-modeling` in `fde-data`. In `fde-product`, choose `customization-boundary` to decide which variations stay local, `reusable-pattern-extraction` to produce a permitted asset and `deployment-replication` to plan the next site’s acceptance. A request for a product decision still belongs to `field-to-product`.
 
+### Wave 7 — enterprise deployment, reconciliation, postmortems, AI economics & guardrails
+
+Ten specialist procedures close recurring enterprise FDE gaps across VPC deployment, pre-build InfoSec, identity, formal tie-outs, legacy migrations, pilots, postmortems, and AI operations:
+
+| Skill | Pack | Example request | Record |
+|---|---|---|---|
+| [`security-architecture-review`](fde-core/skills/security-architecture-review/SKILL.md) | `fde-core` | Prepare the pre-build trust-boundary DFD and lightweight threat model for ARB/InfoSec sign-off. | `03d-security-architecture.md` |
+| [`customer-environment-audit`](fde-platform/skills/customer-environment-audit/SKILL.md) | `fde-platform` | Map customer VPC proxies, air-gapped registries, GPU quotas, KMS and firewall lead times. | `02c-environment-topology.md` |
+| [`auth-and-identity-integration`](fde-platform/skills/auth-and-identity-integration/SKILL.md) | `fde-platform` | Design SAML/OIDC SSO, SCIM deprovisioning, group-to-role mapping and cross-tenant ACL tests. | `adr/NNNN-identity-<system>.md` |
+| [`data-reconciliation`](fde-data/skills/data-reconciliation/SKILL.md) | `fde-data` | Run a key-set diff, aggregate tie-out and discrepancy breakdown for Finance sign-off. | `data/reconciliation-<name>.md` |
+| [`historical-data-migration`](fde-data/skills/historical-data-migration/SKILL.md) | `fde-data` | Profile, cleanse, crosswalk and mock-load multi-million-row legacy data into the new system. | `data/migration-<name>.md` |
+| [`business-rule-extraction`](fde-migration/skills/business-rule-extraction/SKILL.md) | `fde-migration` | Extract undocumented legacy branches into a business-certifiable Decision Table (`Keep/Change/Retire`). | `traces/rules-<domain>.md` |
+| [`post-incident-review`](fde-operate/skills/post-incident-review/SKILL.md) | `fde-operate` | Build the 48-hour blameless postmortem timeline, CAPA list and redacted customer RFO draft. | `incidents/<date>-<slug>-postmortem.md` |
+| [`ai-economics-and-latency`](fde-ai/skills/ai-economics-and-latency/SKILL.md) | `fde-ai` | Model token budgets, prompt caching, TTFT/p95 latency, TPM quotas and cost per task at scale. | `ai/economics-<workflow>.md` |
+| [`ai-red-teaming-and-guardrails`](fde-ai/skills/ai-red-teaming-and-guardrails/SKILL.md) | `fde-ai` | Red-team a read-only or agentic AI app for prompt injection, PII leaks and off-policy advice. | `ai/guardrails-<workflow>.md` |
+| [`pilot-design-and-graduation`](fde-engage/skills/pilot-design-and-graduation/SKILL.md) | `fde-engage` | Structure a 30/60/90-day customer pilot charter with mutually agreed exit gates and SLAs. | `engage/pilot-<name>.md` |
+
 ## Workflows by engagement type
 
-`fde-orient` picks one of these and sequences it. All 65 skills exist; install the pack the charter names before sequencing pack skills. Paths show main stages; insert each stage's actual prerequisites when needed.
+`fde-orient` picks one of these and sequences it. All 75 skills exist; install the pack the charter names before sequencing pack skills. Paths show main stages; insert each stage's actual prerequisites when needed.
 
 | Engagement | Path |
 |---|---|
@@ -444,16 +461,16 @@ These 15 experimental playbooks come in optional packs. Each example links to th
 | **Integration** | orient → recon *(both sides)* → requirements → NFR baseline → feasibility → blast-radius → contract-design → integration-adapter *(fde-platform)* → verification → release-readiness |
 | **Migration / replatform** | orient → recon → data-archaeology *(fde-data)* → solution-design → refactor-seams *(fde-migration)* → verification → cutover-plan *(fde-migration)* → post-deploy-watch *(fde-operate, or core runbook fallback)* |
 | **Spike / PoC** | orient → timeboxed feasibility → stakeholder-brief |
-| **Greenfield in an existing organization** | orient → platform recon → requirements → nfr-baseline → solution-design → build → verification → deploy-runbook |
+| **Greenfield in an existing organization** | orient → platform recon (`customer-environment-audit`) → requirements → nfr-baseline → `security-architecture-review` → solution-design → build → verification → deploy-runbook |
 | **Version / EOL upgrade** | orient → recon → dependency-upgrade *(fde-migration)* → blast-radius → characterization → verification → staged deploy-runbook |
-| **Data / analytics** | orient → recon → data-archaeology → data-pipeline-work *(both fde-data)* → test-data-strategy → release-readiness |
+| **Data / analytics** | orient → recon → data-archaeology → data-pipeline-work *(both fde-data)* → test-data-strategy → data-reconciliation → release-readiness |
 | **COTS / package** | orient → platform/configuration recon → requirements → cots-configuration *(fde-platform)* → change-control-navigation → cutover-plan *(only with fde-migration)* |
 | **Decommission** | orient → recon → decommission-plan *(fde-migration)* |
-| **Regulatory / audit-driven** | requirements from the obligation → feasibility → nfr-baseline → change-control-navigation → release-readiness |
+| **Regulatory / audit-driven** | requirements from the obligation → feasibility → nfr-baseline → `security-architecture-review` → change-control-navigation → `security-compliance-check` → release-readiness |
 | **Open problem / opportunity selection** | workflow-discovery → use-case-selection → outcome-measurement *(baseline)* → requirements → feasibility |
-| **AI workflow / agent delivery** | requirements → feasibility → design → ai-evaluation *(plan)* → agent-action-safety *(policy, if tool actions)* → build → action-boundary tests → ai-evaluation *(candidate)* → verification → release-readiness; AI skills require fde-ai |
+| **AI workflow / agent delivery** | requirements → feasibility → `ai-workflow-design` → `ai-economics-and-latency` → `ai-evaluation` *(plan)* → `agent-action-safety` / `ai-red-teaming-and-guardrails` → build → boundary tests → `ai-evaluation` *(candidate)* → verification → release-readiness; AI skills require fde-ai |
 | **Field lessons for a shared product** | permitted deployment evidence → field-to-product *(fde-product)* → product-owner decision |
-| **Customer prototype** | discovery-workshop (if needed) → rapid-prototype → customer-demo → prototype-to-production (fde-engage) → ordinary delivery if approved |
+| **Customer prototype** | discovery-workshop (if needed) → rapid-prototype → customer-demo → pilot-design-and-graduation → prototype-to-production (fde-engage) → ordinary delivery if approved |
 | **Repeat deployment** | deployment-replication → customization-boundary for local variations (fde-product) → fresh target verification and sign-off |
 
 Brownfield enhancement — the most common engagement type — is covered end to end in `fde-core`.
@@ -474,13 +491,13 @@ Seventeen archetypes are defined in total — see [DESIGN.md §7](DESIGN.md). If
 
 The `[unverified]` items are not noise to be tidied away. In `feasibility-probe` and `release-readiness` they *are* the risk register.
 
-### Artifact headers
+### Artifact headers (OKF v0.3)
 
-Every artifact opens with **Engagement**, **Author**, **Date**, **Status**, **Source revision**, and **Confidence**. The source revision matters most: precise line citations against an unrecorded commit go stale silently, and a reader who trusts them will be misled. If no repository exists, record "no repository yet" rather than inventing a revision. See the [complete header conventions](fde-core/skills/_shared/workspace-conventions.md#artifact-header).
+Every FDE concept artifact opens with **OKF v0.3 YAML frontmatter** (`type`, `title`, `description`, `tags`, `status`, `generated`, `sources`, plus `x-fde-engagement`, `x-fde-source-revision`, `x-fde-confidence`, `x-fde-owner`, `x-fde-skill`), paired with rich structured Markdown bodies (Executive Verdict, GFM tables, Mermaid diagrams where helpful, inline `[confirmed]`/`[inferred]`/`[unverified]` tags + `[^src]` footnotes, and explicit `## Gaps and unknowns`). Validate bundles and regenerate progressive-disclosure `index.md` files with `python3 scripts/fde-okf.py validate <workspace>` and `index <workspace> --write`. See the [complete header conventions](fde-core/skills/_shared/workspace-conventions.md#artifact-header) and [OKF conventions](fde-core/skills/_shared/okf-conventions.md).
 
 ### The workspace
 
-`.fde/` in the repo root by default. Numbered files give whoever inherits it a reading order. Gaps are normal — a workspace with missing numbers is honest, not incomplete.
+`.fde/` in the repo root by default (or a non-dot bundle path such as `docs/fde/` when mounting the repository into an org-wide OKF catalog). Numbered files give whoever inherits it a reading order; `index.md` and `log.md` provide progressive disclosure and update history. Gaps are normal — a workspace with missing numbers is honest, not incomplete.
 
 Two decisions `fde-orient` will ask about once: where the workspace lives (some organizations won't accept a new top-level directory), and whether it's committed or gitignored. Both are defensible; the point is to decide rather than drift.
 
@@ -492,9 +509,9 @@ Two decisions `fde-orient` will ask about once: where the workspace lives (some 
 
 Skills read each other's outputs. If `feasibility-probe` runs without a system map, it will say so and offer to run `repo-recon` first.
 
-You can override this for a genuinely narrow piece of work — a one-hour spike doesn't need the full chain. The skill will then note the missing input in its Confidence line:
+You can override this for a genuinely narrow piece of work — a one-hour spike doesn't need the full chain. The skill will then note the missing input in `x-fde-confidence`:
 
-> **Confidence:** No blast-radius analysis was run — impact assessment is `[inferred]` from the system map only.
+> `x-fde-confidence: "No blast-radius analysis was run — impact assessment is [inferred] from the system map only."`
 
 That's an honest artifact. What the skills won't do is silently reconstruct a missing input inline, because that produces an uncited version of something that should have been durable.
 
@@ -502,9 +519,9 @@ That's an honest artifact. What the skills won't do is silently reconstruct a mi
 
 ## What is built vs what is tested
 
-All 65 skills are built. What remains untested is most of their **procedures** — see [VALIDATION.md](VALIDATION.md) for the precise coverage statement. The seven Wave 5 procedures remain experimental after passing their initial synthetic scenario checks. Requests and criteria are in `eval/procedure-scenarios.json`; executed results and artifact snapshots are indexed by `eval/procedure-results.json`.
+All 75 skills are built. What remains untested is most of their **procedures** — see [VALIDATION.md](VALIDATION.md) for the precise coverage statement. The seven Wave 5 procedures passed initial synthetic scenario checks (`eval/procedure-scenarios.json` / `eval/procedure-results.json`), and all 15 Wave 6 procedures have [initial synthetic comparisons](VALIDATION.md#run-19--wave-6-procedure-trials). The 10 Wave 7 additions and the OKF v0.3 template upgrades are covered by offline structural, installer, and OKF conformance tests, but have not yet been run in live customer engagements or fresh model-backed trigger evaluations.
 
-Historical triggering results are 42/43 first choice on Claude before the description edits, then 43/43 on Grok, both for the earlier catalog. Those runs used the older permissive reply parser and did not establish valid runtime metadata. The repaired evaluator requires valid YAML and explicit answer syntax; the expanded 120-query suite covers all 65 skill descriptions. Consult the latest validation entry for actual execution results. Four skills have historical repository-based trials (`repo-recon`, `blast-radius`, `env-bootstrap`, `characterization-tests`), seven others have synthetic artifact trials, and native Codex trials add partial coverage of `context-strategy` and `handover-pack`. All 15 Wave 6 procedures have [initial synthetic comparisons](VALIDATION.md#run-19--wave-6-procedure-trials). The remaining 37 lack comparable procedure trials. The [three worked handoffs](VALIDATION.md#run-18--local-reliability-and-engagement-walkthroughs) are counted separately. Shared-reference checks do not add to the skill count.
+Historical triggering results are 42/43 first choice on Claude before the description edits, then 43/43 on Grok, both for the earlier 43-skill catalog. The repaired evaluator requires valid YAML and explicit answer syntax; the expanded 143-query suite covers all 75 skill descriptions plus bidirectional collision probes. Consult [VALIDATION.md](VALIDATION.md) for actual execution results.
 
 If you hit a skill whose procedure doesn't fit your situation, that's a finding worth recording — it's better evidence than anything in the design document.
 

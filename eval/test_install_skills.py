@@ -33,20 +33,23 @@ class InstallSkillsTests(unittest.TestCase):
     def test_core_and_ai_include_complete_resources(self):
         result = self.install("--packs", "fde-core", "fde-ai")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(list(self.dest.glob("*/SKILL.md"))), 42)
+        self.assertEqual(len(list(self.dest.glob("*/SKILL.md"))), 45)
         self.assertTrue((self.dest / "_shared/agent-context.md").is_file())
+        self.assertTrue((self.dest / "_shared/okf-conventions.md").is_file())
         self.assertTrue((self.dest / "repo-recon/references/entry-points-by-stack.md").is_file())
         self.assertEqual(
             (self.dest / "repo-recon/SKILL.md").read_bytes(),
             (ROOT / "fde-core/skills/repo-recon/SKILL.md").read_bytes(),
         )
 
-    def test_all_eight_packs_install_sixty_five_skills(self):
+    def test_all_eight_packs_install_seventy_five_skills(self):
         result = self.install("--packs", "fde-core", "fde-ai", "fde-product", "fde-data",
                               "fde-migration", "fde-operate", "fde-platform", "fde-engage")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(list(self.dest.glob("*/SKILL.md"))), 65)
+        self.assertEqual(len(list(self.dest.glob("*/SKILL.md"))), 75)
         self.assertTrue((self.dest / "db-change-management/references/engine-notes.md").is_file())
+        self.assertTrue((self.dest / "data-archaeology/references/data-shape.md").is_file())
+        self.assertTrue((self.dest / "deploy-runbook/references/patterns-by-topology.md").is_file())
         # A complete copy must keep references usable from their installed paths.
         for skill in self.dest.glob("*/SKILL.md"):
             for ref in re.findall(r"(?:\.\./[A-Za-z0-9_-]+/(?:references/)?|references/)[A-Za-z0-9_./-]+\.md",
@@ -113,6 +116,7 @@ class InstallSkillsTests(unittest.TestCase):
         result = self.install("--list")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("starter", result.stdout)
+        self.assertIn("core-delivery", result.stdout)
         self.assertIn("data-archaeology", result.stdout)
         result = self.install("--dry-run", "--profile", "starter")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -121,8 +125,8 @@ class InstallSkillsTests(unittest.TestCase):
         self.assertFalse(self.dest.exists())
 
     def test_profiles(self):
-        for profile, count in (("starter", 8), ("core", 34), ("ai-delivery", 42),
-                               ("enterprise", 49), ("full", 65)):
+        for profile, count in (("starter", 8), ("core-discovery", 11), ("core-delivery", 31),
+                               ("core", 35), ("ai-delivery", 45), ("enterprise", 56), ("full", 75)):
             with self.subTest(profile=profile):
                 self.dest = Path(self.temp.name) / profile
                 result = self.install("--profile", profile)
@@ -136,9 +140,12 @@ class InstallSkillsTests(unittest.TestCase):
             result = self.install("--packs", pack.name)
             self.assertEqual(result.returncode, 0, result.stderr)
             for skill in self.dest.glob("*/SKILL.md"):
-                for ref in re.findall(r"`((?:\.\./|references/)[^`]+\.md)`", skill.read_text()):
+                content = skill.read_text()
+                if pack.name != "fde-core":
+                    self.assertNotIn("_shared", content, f"{pack.name}/{skill.parent.name} must stay standalone")
+                for ref in re.findall(r"`((?:\.\./|references/)[^`]+\.md)`", content):
                     self.assertTrue((skill.parent / ref).is_file(), ref)
-        self.assertTrue((Path(self.temp.name) / "fde-data/_shared/data-shape.md").exists())
+        self.assertTrue((Path(self.temp.name) / "fde-data/data-archaeology/references/data-shape.md").exists())
 
     def test_collision_warning_and_namespaced_references(self):
         user = Path(self.temp.name) / ".agents/skills/incident-triage/SKILL.md"
@@ -157,7 +164,7 @@ class InstallSkillsTests(unittest.TestCase):
         self.assertIn("name: fde-incident-triage", (self.dest / "fde-incident-triage/SKILL.md").read_text())
         self.assertIn("`fde-incident-triage`", (self.dest / "fde-orient/SKILL.md").read_text())
         self.assertIn("../fde-trace-the-flow/references/", (self.dest / "fde-blast-radius/SKILL.md").read_text())
-        self.assertEqual(len(list(self.dest.glob("fde-*/SKILL.md"))), 65)
+        self.assertEqual(len(list(self.dest.glob("fde-*/SKILL.md"))), 75)
         for skill in self.dest.glob("fde-*/SKILL.md"):
             with self.subTest(installed=skill.parent.name):
                 metadata = yaml.safe_load(skill.read_text().split("---\n", 2)[1])
